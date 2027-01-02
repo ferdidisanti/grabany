@@ -4,7 +4,8 @@ Hold **Ctrl + Alt** and **right-click** a video in your browser. It downloads to
 
 ## Install (Windows 11; Chrome, Edge, Brave or another Chromium browser)
 
-1. Run `GrabAny.exe`. If Windows says "Windows protected your PC", that is because the app isn't
+1. Download the zip from [Releases](https://github.com/ferdidisanti/grabany/releases), unzip it and run
+   `GrabAny.exe`. If Windows says "Windows protected your PC", that is because the app isn't
    code-signed: choose **More info > Run anyway**. It downloads yt-dlp, Deno and FFmpeg (about 275 MB).
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and paste the folder path setup copied for you
