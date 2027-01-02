@@ -98,7 +98,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 	}
 
 	before := filesIn(saveDir(req))
-	reason := ""
+	reason, blame := "", ""
 	var shown *savedPicture
 	done := func(path string) {
 		if shown != nil {
@@ -185,7 +185,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 				return
 			}
 			log.Printf("image %.300q: %v", a.URLs, err)
-			reason = err.Error() // an image was clicked, so this matters most
+			reason, blame = err.Error(), a.Referer // an image was clicked, so this matters most
 			continue
 		}
 		if !strings.HasPrefix(a.URL, "http://") && !strings.HasPrefix(a.URL, "https://") {
@@ -242,12 +242,12 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 			}
 			log.Printf("%s %s (login=%v): %s", a.Kind, a.URL, cookies != "", errText)
 			if strings.Contains(errText, "DRM") && !hasImage(req) {
-				send(Status{ID: req.ID, State: "error", Title: "Download failed", Text: "This video is copy-protected (DRM), so it can't be downloaded."})
+				send(failed(req.ID, explain(errText, a.URL)))
 				return
 			}
 			unsupported := errText == "" || strings.Contains(errText, "Unsupported URL") || strings.Contains(errText, "No suitable extractor")
 			if !unsupported && reason == "" {
-				reason = errText
+				reason, blame = errText, a.URL
 			}
 			if unsupported || cookieFile == "" {
 				break // a login wouldn't change this
@@ -259,9 +259,18 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		return
 	}
 	if reason == "" {
-		reason = "Nothing downloadable was found there. Live streams aren't supported."
+		send(failed(req.ID, failure{"Nothing to save there", "GrabAny found no video, image or GIF it can save. Live streams aren't supported.", true}))
+		return
 	}
-	fail(reason)
+	send(failed(req.ID, explain(reason, blame)))
+}
+
+func failed(id string, f failure) Status {
+	s := Status{ID: id, State: "error", Title: f.title, Text: f.text}
+	if f.again {
+		s.Actions = []string{"retry"}
+	}
+	return s
 }
 
 // earlyFetch is a download that started before it was certain to be needed.

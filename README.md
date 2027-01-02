@@ -136,7 +136,7 @@ What makes it fast:
 - Holding the hotkey's keys, or starting to drag, already starts `GrabAny.exe` and yt-dlp. They stay ready in the background for
   10 minutes after the last use, and stop when you close the browser. Your cookies are still only read when you click or drop.
 
-- Something failing? See `log.txt` in the `GrabAny` folder.
+- Something failing? The message says what to do. The technical details are in `log.txt` in the `GrabAny` folder.
 - Build from source: install Go and run `build.sh`. It also makes the release zip if `zip` is installed.
 
 ## License
