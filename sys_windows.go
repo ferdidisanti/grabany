@@ -190,3 +190,45 @@ func systemProxy() (server, bypass string) {
 	bypass, _, _ = k.GetStringValue("ProxyOverride")
 	return server, bypass
 }
+
+func openFile(path string) error {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	return windows.ShellExecute(0, windows.StringToUTF16Ptr("open"), p, nil, nil, windows.SW_SHOWNORMAL)
+}
+
+// showFile opens the folder with the file selected.
+func showFile(path string) error {
+	cmd := exec.Command("explorer.exe")
+	// Explorer wants the quotes around the path only. A file name can't contain any.
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `explorer.exe /select,"` + path + `"`}
+	return cmd.Start()
+}
+
+var shFileOperation = windows.NewLazySystemDLL("shell32.dll").NewProc("SHFileOperationW")
+
+// recycle moves a file to the Recycle Bin. On a drive without one, Windows asks first.
+func recycle(path string) error {
+	from, err := windows.UTF16FromString(path)
+	if err != nil {
+		return err
+	}
+	from = append(from, 0) // the list of files ends with an empty name
+	op := struct {
+		hwnd      uintptr
+		function  uint32
+		from, to  *uint16
+		flags     uint16
+		aborted   int32
+		mappings  uintptr
+		progTitle *uint16
+	}{function: 3 /* FO_DELETE */, from: &from[0],
+		flags: 0x0040 | 0x0010 | 0x0004 | 0x0400 | 0x4000} // undo, no confirmation, silent, no error window, but warn if it would be gone for good
+	r, _, _ := shFileOperation.Call(uintptr(unsafe.Pointer(&op)))
+	if _, err := os.Stat(path); err == nil || r != 0 {
+		return errors.New("Windows couldn't delete the file. It may be open in another program.")
+	}
+	return nil
+}

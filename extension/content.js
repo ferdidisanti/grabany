@@ -11,6 +11,7 @@
 
   // ---------- hotkey ----------
   let swallowUntil = 0;
+  let box; // the progress message, if shown: {host, root}
   // "one" for the hotkey, "album" for the hotkey with Shift added (or left out, if it has Shift).
   const wanted = (e) => {
     if (!e.isTrusted || e.button !== hotkey.button || e.ctrlKey !== hotkey.ctrl || e.altKey !== hotkey.alt) return null;
@@ -44,7 +45,7 @@
   for (const t of ["pointerdown", "mousedown"]) window.addEventListener(t, onDown, true);
   for (const t of ["pointerup", "mouseup", "click", "auxclick", "contextmenu"])
     window.addEventListener(t, (e) => {
-      if (e.isTrusted && Date.now() < swallowUntil) kill(e);
+      if (e.isTrusted && Date.now() < swallowUntil && e.target !== box?.host) kill(e); // but not on our own buttons
     }, true);
 
   // ---------- finding the video ----------
@@ -312,8 +313,8 @@
 
   // ---------- progress toast (top frame only) ----------
   if (window !== window.top) return;
+  const ACTIONS = { open: "Open", show: "Show in folder", undo: "Undo", retry: "Try again" };
   const toasts = new Map();
-  let box;
 
   function container() {
     if (box?.host.isConnected) return box;
@@ -330,8 +331,13 @@
       .b{height:4px;margin-top:8px;border-radius:2px;background:#363a43;overflow:hidden}
       .f{height:100%;width:0;background:#5b8def;transition:width .2s}
       .done .f,.saved .f{background:#3fb871;width:100%}.error .b{display:none}
-      button{position:absolute;top:8px;right:8px;width:24px;height:24px;border:0;border-radius:6px;background:none;color:#b6bac3;font:16px/1 sans-serif;cursor:pointer}
-      button:hover{background:#363a43;color:#fff}`);
+      button{border:0;border-radius:6px;background:none;color:#b6bac3;cursor:pointer}
+      button:hover{background:#363a43;color:#fff}
+      button:focus-visible{outline:2px solid #5b8def}
+      .x{position:absolute;top:8px;right:8px;width:24px;height:24px;font:16px/1 sans-serif}
+      .a{display:flex;gap:6px;margin-top:10px}.a:empty{display:none}
+      .a button{padding:5px 10px;background:#2b2e36;color:#f4f5f7;font:12px/1.4 "Segoe UI",system-ui,sans-serif}
+      .a button:hover{background:#414652}`);
     root.adoptedStyleSheets = [css];
     document.documentElement.append(host);
     return (box = { host, root });
@@ -343,8 +349,11 @@
     if (!t || !t.el.isConnected) {
       const mk = (tag, cls, parent) => { const n = document.createElement(tag); n.className = cls; parent.append(n); return n; };
       const el = mk("div", "t", root);
-      t = { el, head: mk("div", "h", el), sub: mk("div", "s", el), fill: mk("div", "f", mk("div", "b", el)) };
-      const x = mk("button", "", el);
+      t = { el, head: mk("div", "h", el), sub: mk("div", "s", el), fill: mk("div", "f", mk("div", "b", el)), acts: mk("div", "a", el) };
+      // Stays while the mouse is on it.
+      el.addEventListener("mouseenter", () => clearTimeout(t.timer));
+      el.addEventListener("mouseleave", () => { if (t.final) t.timer = setTimeout(() => close(m.id), 3000); });
+      const x = mk("button", "x", el);
       x.textContent = "×";
       x.title = "Cancel";
       x.addEventListener("click", (e) => {
@@ -362,12 +371,20 @@
     t.sub.textContent = m.text || "";
     if (m.percent != null) t.fill.style.width = m.percent + "%";
     t.el.classList.toggle("saved", m.state === "saved");
-    if (m.state === "done" || m.state === "error") {
-      t.final = true;
-      t.x.title = "Close";
-      t.el.classList.add(m.state);
-      setTimeout(() => close(m.id), m.state === "done" ? 6000 : 12000);
-    }
+    clearTimeout(t.timer);
+    t.final = /^(done|error|note)$/.test(m.state);
+    t.x.title = t.final ? "Close" : "Cancel";
+    if (m.state !== "note") for (const s of ["done", "error"]) t.el.classList.toggle(s, m.state === s);
+    if (!t.final && m.percent == null && m.state === "work" && t.acts.childElementCount) t.fill.style.width = 0; // trying again
+    t.acts.replaceChildren(...(m.actions || []).filter((a) => a in ACTIONS).map((a) => {
+      const b = document.createElement("button");
+      b.textContent = ACTIONS[a];
+      b.addEventListener("click", (e) => {
+        if (e.isTrusted) chrome.runtime.sendMessage({ type: "act", id: m.id, action: a }).catch(() => {});
+      });
+      return b;
+    }));
+    if (t.final && !t.el.matches(":hover")) t.timer = setTimeout(() => close(m.id), m.state === "error" ? 15000 : 8000);
   }
   function close(id) {
     toasts.get(id)?.el.remove();

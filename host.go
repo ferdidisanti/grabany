@@ -51,14 +51,17 @@ type Request struct {
 	UserAgent string    `json:"userAgent"`
 	Dir       string    `json:"dir"`  // where to save; "" = Downloads
 	Code      string    `json:"code"` // for "pixiv-code"
+	Path      string    `json:"path"` // for "open", "show" and "undo": what was saved
 }
 
 type Status struct {
 	ID      string   `json:"id"`
-	State   string   `json:"state"` // work, saved (but still looking for better), done, error; for Pixiv: open, connected, disconnected, error; "folder" with the path in Text
+	State   string   `json:"state"` // work, saved (but still looking for better), done, error, note (the answer to a button); for Pixiv: open, connected, disconnected, error; "folder" with the path in Text
 	Title   string   `json:"title,omitempty"`
 	Text    string   `json:"text"`
 	Percent *float64 `json:"percent,omitempty"`
+	Path    string   `json:"path,omitempty"`    // what was saved
+	Actions []string `json:"actions,omitempty"` // buttons to offer: open, show, undo, retry
 }
 
 // Native messaging: each message is a 32-bit length followed by JSON.
@@ -102,6 +105,12 @@ func runHost(in io.Reader, out io.Writer) {
 		switch req.Type {
 		case "warm": // a click is about to come
 			go prepare()
+		case "open", "show", "undo":
+			go func() {
+				if s := fileAction(req); s.State != "" {
+					send(s)
+				}
+			}()
 		case "pixiv-status":
 			send(Status{ID: req.ID, State: pixivState()})
 		case "pick-folder":

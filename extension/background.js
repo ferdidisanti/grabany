@@ -128,16 +128,20 @@ function rest() {
   clearTimeout(idle);
   idle = setTimeout(() => { if (jobs.size) return rest(); port?.disconnect(); port = null; }, 10 * 60_000);
 }
-const jobs = new Map(); // id -> tabId
+const jobs = new Map(); // id -> {tabId, click, from}, the downloads in progress
+const past = new Map(); // the same for finished ones, with the path, for the buttons on the message
 
 function toast(tabId, m) {
   chrome.tabs.sendMessage(tabId, { type: "toast", ...m }, { frameId: 0 }).catch(() => {});
 }
 
 async function finish(id, m) {
-  const tabId = jobs.get(id);
-  if (tabId === undefined) return;
+  const job = jobs.get(id);
+  if (!job) return;
+  const { tabId } = job;
   jobs.delete(id);
+  past.set(id, { ...job, path: m.path, actions: m.actions || [] });
+  if (past.size > 30) past.delete(past.keys().next().value);
   toast(tabId, m);
   rest();
   const tab = await chrome.tabs.get(tabId).catch(() => null);
@@ -150,9 +154,10 @@ function connect() {
   if (port) return port;
   const p = (port = chrome.runtime.connectNative(HOST));
   p.onMessage.addListener((m) => {
+    if (m.state === "note" && past.has(m.id)) return toast(past.get(m.id).tabId, m);
     if (!jobs.has(m.id)) return;
     if (m.state === "done" || m.state === "error") finish(m.id, m);
-    else toast(jobs.get(m.id), m);
+    else toast(jobs.get(m.id).tabId, m);
   });
   p.onDisconnect.addListener(() => {
     const err = chrome.runtime.lastError?.message || "";
@@ -160,28 +165,42 @@ function connect() {
     const text = /not found|forbidden/i.test(err)
       ? "The GrabAny app isn't installed. Run GrabAny.exe once, then try again."
       : "The GrabAny app stopped unexpectedly. " + err;
-    for (const id of [...jobs.keys()]) finish(id, { id, state: "error", title: "Download failed", text });
+    for (const id of [...jobs.keys()]) finish(id, { id, state: "error", title: "Download failed", text, actions: ["retry"] });
   });
   return p;
 }
 
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!sender.tab) return;
-  if (msg.type === "grab") grab(msg, sender);
+  const from = { tabId: sender.tab.id, url: sender.tab.url, frameId: sender.frameId };
+  if (msg.type === "grab") grab(msg, from);
+  if (msg.type === "act") act(msg.id, msg.action, sender.tab.id);
   if (msg.type === "warm") { connect().postMessage({ type: "warm" }); rest(); }
   // Dragging can start in one frame and end in another (see drag.js).
   if (msg.type === "drag-relay")
     chrome.tabs.sendMessage(sender.tab.id, msg.message, msg.top ? { frameId: 0 } : {}).catch(() => {});
-  if (msg.type === "cancel" && jobs.get(msg.id) === sender.tab.id) {
+  if (msg.type === "cancel" && jobs.get(msg.id)?.tabId === sender.tab.id) {
     port?.postMessage({ type: "cancel", id: msg.id });
     jobs.delete(msg.id);
   }
 });
 
-async function grab(click, sender) {
-  const id = crypto.randomUUID();
-  const tabId = sender.tab.id;
-  jobs.set(id, tabId);
+// A button on the message. The page's script only names the download, never a file.
+function act(id, action, tabId) {
+  const job = past.get(id);
+  if (job?.tabId !== tabId || !job.actions.includes(action)) return;
+  if (action === "retry") {
+    past.delete(id);
+    return grab(job.click, job.from, id);
+  }
+  if (action === "undo") job.actions = [];
+  connect().postMessage({ type: action, id, path: job.path });
+  rest();
+}
+
+async function grab(click, from, id = crypto.randomUUID()) {
+  const { tabId } = from;
+  jobs.set(id, { tabId, click, from });
   toast(tabId, { id, state: "work", title: click.pick ? "Choose a folder…" : "Working on it…", text: "" });
   try {
     const { home, folders } = await folderSettings();
@@ -195,13 +214,13 @@ async function grab(click, sender) {
     }
     const seen = (await loadMedia())[tabId] || [];
     const { originals } = await chrome.storage.sync.get({ originals: true });
-    const attempts = plan(click, seen, sender.tab.url, sender.frameId, originals);
+    const attempts = plan(click, seen, from.url, from.frameId, originals);
     if (!attempts.length) return finish(id, { id, state: "error", title: "Nothing here", text: "GrabAny couldn't find a video, image or GIF at that spot." });
     const cookies = await cookiesFor(attempts.flatMap((a) => a.urls || a.url).filter((u) => /^https?:/i.test(u)), tabId);
     if (!jobs.has(id)) return; // cancelled meanwhile
     connect().postMessage({ type: "grab", id, dir, attempts, cookies, userAgent: navigator.userAgent });
   } catch (e) {
-    finish(id, { id, state: "error", title: "Download failed", text: String(e.message || e) });
+    finish(id, { id, state: "error", title: "Download failed", text: String(e.message || e), actions: ["retry"] });
   }
 }
 

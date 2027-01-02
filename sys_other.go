@@ -33,3 +33,17 @@ func killTree(p *os.Process) error {
 }
 
 func systemProxy() (server, bypass string) { return "", "" }
+
+// The tests look at this file to see what would have been opened.
+func opened(how, path string) error {
+	f, err := os.OpenFile(filepath.Join(homeDir(), "opened.txt"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = f.WriteString(how + " " + path + "\n")
+	return err
+}
+func openFile(path string) error { return opened("open", path) }
+func showFile(path string) error { return opened("show", path) }
+func recycle(path string) error  { return os.Remove(path) }
