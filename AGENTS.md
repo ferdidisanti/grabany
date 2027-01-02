@@ -7,6 +7,7 @@
 - It runs yt-dlp, Deno and FFmpeg, which `GrabAny.exe` downloads during the installation.
 - Build it with `bash build.sh`.
 - Keep the `key` in `extension/manifest.json`. It sets the id of the extension.
+- The version is in `extension/manifest.json`. To make a release, change it and add a `## 1.2.3` part with its notes to `CHANGELOG.md`. After the merge, `.github/workflows/release.yml` runs `scripts/release.sh`, which publishes the zip. To build the zip and the notes without publishing, run `bash scripts/release.sh --dry-run`.
 
 ## Workflow
 
