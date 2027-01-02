@@ -12,7 +12,7 @@ Or **drag** it: a panel opens where you can drop it on the folder you want.
 3. Click **Load unpacked** and paste the folder path setup copied for you
    (`%LOCALAPPDATA%\GrabAny\extension`).
 
-To change the hotkey, click the GrabAny icon in the browser toolbar.
+To change the hotkey, the folders, the drag panel or the colors, click the GrabAny icon in the browser toolbar.
 
 ## Uninstall
 
