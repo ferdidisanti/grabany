@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0
+
+Save several things at once, and never lose a long download.
+
+- **Several at once:** press Alt + Shift + S, click the pictures and videos you want, and save them together.
+- **Long downloads:** they go on after you close the browser, and after a crash. The Downloads page has pause, resume, try again and cancel.
+- **Videos:** choose a maximum quality, add subtitles, or save only the sound as MP3.
+- **Downloads page:** a list of what you saved, with the page it came from. You can search, clear or switch it off. It stays on your PC.
+- **Already saved:** GrabAny tells you if you have a file already, also if it came from another site.
+- **After saving:** buttons to open the file, show it in its folder, move it or undo.
+- **Ask where to save:** a switch shows your folders after the hotkey.
+- **Failed downloads:** the message says what went wrong and what to do next.
+- **Logins:** they are read only if a download fails without one, and you can switch that off.
+- **Updates:** the icon tells you when there is a new version. It asks GitHub at most once a day.
+- Fixed: most video files from https sites were downloaded the slow way.
+
+**Updating from 0.7.0:** unzip, run `GrabAny.exe`, then click the reload arrow on GrabAny in `chrome://extensions`.
+
 ## 0.7.0
 
 Everything is now in one folder, and downloads are much faster.

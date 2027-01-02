@@ -2,8 +2,9 @@
 
 Hold **Ctrl + Alt** and **right-click** a video, image or GIF in your browser. It downloads to your Downloads folder.
 Or **drag** it: a panel opens where you can drop it on the folder you want.
+Or press **Alt + Shift + S** and click several, to save them together.
 
-![A picture is saved with the hotkey, then another one by dragging it to a folder](docs/demo.gif)
+![A picture is saved with the hotkey, another by dragging it to a folder, and then three at once](docs/demo.gif)
 
 **Your privacy, in short**
 
@@ -81,7 +82,8 @@ These were tried for real in January 2027, with one public video each and withou
 | **Asked for a login** | Reddit, Vimeo (log in to them in your browser first) |
 | **Refused** | Tumblr |
 
-The test ran on a server, which sites trust less than a home connection, so you may have more luck than it did.
+The test ran on a server, which sites trust less than a home connection, so you may have more luck than it did. YouTube, for
+example, refused that server some of the time.
 
 ## Several at once
 
