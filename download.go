@@ -36,8 +36,15 @@ func cleanPartial() {
 	os.MkdirAll(partialDir(), 0o755)
 	old, _ := os.ReadDir(partialDir())
 	for _, d := range old {
-		if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > 48*time.Hour {
-			os.RemoveAll(filepath.Join(partialDir(), d.Name()))
+		dir := filepath.Join(partialDir(), d.Name())
+		if strings.HasPrefix(d.Name(), "job-") {
+			// A lock can only be had if the program that made the folder is gone.
+			if f, err := lockFile(filepath.Join(dir, "lock")); err == nil {
+				f.Close()
+				os.RemoveAll(dir)
+			}
+		} else if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > 48*time.Hour {
+			os.RemoveAll(dir)
 		}
 	}
 }
@@ -92,9 +99,8 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		return
 	}
 	defer os.RemoveAll(partial)
-	cookieFile, err := writeCookies(req.Cookies, partial)
-	if err != nil {
-		log.Print("cookies: ", err)
+	if lock, err := lockFile(filepath.Join(partial, "lock")); err == nil {
+		defer lock.Close()
 	}
 
 	before := filesIn(saveDir(req))
@@ -159,12 +165,12 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 
 	for i, a := range attempts {
 		if a.Kind == "album" {
-			saveAlbum(ctx, req, a, cookieFile, partial, send)
+			saveAlbum(ctx, req, a, partial, send)
 			return
 		}
 		if a.Kind == "gallery" {
 			send(Status{ID: req.ID, State: "work", Title: "Looking for the original…"})
-			path := saveOriginal(ctx, saveDir(req), a, cookieFile, partial)
+			path := saveOriginal(ctx, saveDir(req), a, req.login, partial)
 			if ctx.Err() != nil {
 				return
 			}
@@ -222,7 +228,13 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 			}
 		}
 		// Go without your login first; use it only when the site insists.
-		for _, cookies := range []string{"", cookieFile} {
+		cookies := ""
+		for try := range 2 {
+			if try > 0 {
+				if cookies = req.login.cookieFile(ctx, partial); cookies == "" {
+					break
+				}
+			}
 			path, errText := runYtDlp(ctx, req, a, cookies, partial, curlPath(), func(s Status) {
 				if early != nil && a.Kind == "site" {
 					early.cancel() // yt-dlp knows the site, and finds the best version
@@ -249,7 +261,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 			if !unsupported && reason == "" {
 				reason, blame = errText, a.URL
 			}
-			if unsupported || cookieFile == "" {
+			if unsupported {
 				break // a login wouldn't change this
 			}
 		}
@@ -262,7 +274,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		send(failed(req.ID, failure{"Nothing to save there", "GrabAny found no video, image or GIF it can save. Live streams aren't supported.", true}))
 		return
 	}
-	send(failed(req.ID, explain(reason, blame)))
+	send(failed(req.ID, req.login.hint(explain(reason, blame))))
 }
 
 func failed(id string, f failure) Status {

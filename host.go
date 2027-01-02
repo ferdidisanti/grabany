@@ -47,16 +47,19 @@ type Request struct {
 	Type      string    `json:"type"`
 	ID        string    `json:"id"`
 	Attempts  []Attempt `json:"attempts"`
-	Cookies   []Cookie  `json:"cookies"`
+	Cookies   []Cookie  `json:"cookies"` // for "cookies", the answer to the state "login"
+	Off       bool      `json:"off"`     // the same: logins are switched off
 	UserAgent string    `json:"userAgent"`
 	Dir       string    `json:"dir"`  // where to save; "" = Downloads
 	Code      string    `json:"code"` // for "pixiv-code"
 	Path      string    `json:"path"` // for "open", "show" and "undo": what was saved
+
+	login *login
 }
 
 type Status struct {
 	ID      string   `json:"id"`
-	State   string   `json:"state"` // work, saved (but still looking for better), done, error, note (the answer to a button); for Pixiv: open, connected, disconnected, error; "folder" with the path in Text
+	State   string   `json:"state"` // work, login (send cookies, if allowed), saved (but still looking for better), done, error, note (the answer to a button); for Pixiv: open, connected, disconnected, error; "folder" with the path in Text
 	Title   string   `json:"title,omitempty"`
 	Text    string   `json:"text"`
 	Percent *float64 `json:"percent,omitempty"`
@@ -94,7 +97,11 @@ func runHost(in io.Reader, out io.Writer) {
 	}
 
 	var jobsMu sync.Mutex
-	jobs := map[string]context.CancelFunc{}
+	type job struct {
+		cancel context.CancelFunc
+		login  *login
+	}
+	jobs := map[string]job{}
 	var wg sync.WaitGroup
 	pixivCodes := make(chan string, 1)
 	for {
@@ -129,8 +136,9 @@ func runHost(in io.Reader, out io.Writer) {
 			}
 		case "grab", "pixiv-connect", "pixiv-disconnect":
 			ctx, cancel := context.WithCancel(context.Background())
+			req.login = newLogin(func() { send(Status{ID: req.ID, State: "login"}) })
 			jobsMu.Lock()
-			jobs[req.ID] = cancel
+			jobs[req.ID] = job{cancel, req.login}
 			jobsMu.Unlock()
 			wg.Add(1)
 			go func() {
@@ -150,15 +158,24 @@ func runHost(in io.Reader, out io.Writer) {
 			}()
 		case "cancel":
 			jobsMu.Lock()
-			if cancel := jobs[req.ID]; cancel != nil {
-				cancel()
+			if j, ok := jobs[req.ID]; ok {
+				j.cancel()
+			}
+			jobsMu.Unlock()
+		case "cookies":
+			jobsMu.Lock()
+			if j, ok := jobs[req.ID]; ok && j.login != nil {
+				select {
+				case j.login.reply <- req:
+				default:
+				}
 			}
 			jobsMu.Unlock()
 		}
 	}
 	jobsMu.Lock()
-	for _, cancel := range jobs {
-		cancel()
+	for _, j := range jobs {
+		j.cancel()
 	}
 	jobsMu.Unlock()
 	wg.Wait()

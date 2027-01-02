@@ -47,3 +47,15 @@ func opened(how, path string) error {
 func openFile(path string) error { return opened("open", path) }
 func showFile(path string) error { return opened("show", path) }
 func recycle(path string) error  { return os.Remove(path) }
+
+func lockFile(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}

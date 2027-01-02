@@ -9,16 +9,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
 
 var (
 	errPlaylist = errors.New("playlist")
+	errOther    = errors.New("that is another video on the page")
 	errNotMedia = errors.New("the site didn't send a video")
 )
 
@@ -59,8 +63,10 @@ func fetchDirect(ctx context.Context, req *Request, a Attempt, dir string, progr
 	// As everywhere: without your login first.
 	path, err := fetchWith(ctx, req, a, dir, nil, progress)
 	var status statusError
-	if errors.As(err, &status) && len(req.Cookies) > 0 {
-		path, err = fetchWith(ctx, req, a, dir, cookieJar(req.Cookies), progress)
+	if errors.As(err, &status) && status.refused() {
+		if cookies := req.login.cookies(ctx); len(cookies) > 0 {
+			path, err = fetchWith(ctx, req, a, dir, cookieJar(cookies), progress)
+		}
 	}
 	return path, err
 }
@@ -101,7 +107,21 @@ func fetchWith(ctx context.Context, req *Request, a Attempt, dir string, jar htt
 	if err != nil {
 		return "", err
 	}
+	if a.Duration > 0 {
+		if d := duration(ctx, tmp); d > 0 && math.Abs(d-a.Duration) > 2+a.Duration*0.02 {
+			return "", errOther
+		}
+	}
 	return tmp + ext, os.Rename(tmp, tmp+ext)
+}
+
+// duration is a file's length in seconds, or 0 if unknown.
+func duration(ctx context.Context, path string) float64 {
+	cmd := exec.CommandContext(ctx, toolPath("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path)
+	hideWindow(cmd)
+	out, _ := cmd.Output()
+	d, _ := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
+	return d
 }
 
 // keep moves a finished file to the folder it is meant for.

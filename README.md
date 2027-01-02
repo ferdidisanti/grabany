@@ -78,24 +78,23 @@ already has. This is exactly what happens.
 
 **What is read**
 
-- On each GrabAny click or drop, and only then, the extension reads your browser's cookies for the addresses involved: the
-  page, the link you clicked, and the video or image files. Login cookies are included. Whoever holds these can act as you on that
-  site, so they are as sensitive as a password.
-- It hands them to `GrabAny.exe` on your PC every time, even if they turn out not to be needed.
+- Nothing, for most downloads. Each one is first tried **without** your login.
+- Only if that fails does the extension read your browser's cookies, for the addresses involved: the page, the link you
+  clicked, and the video or image files. It hands them to `GrabAny.exe` on your PC, which tries again.
+- Login cookies are included. Whoever holds these can act as you on that site, so they are as sensitive as a password.
+- To rule this out completely, turn off **Use my logins when needed** in the toolbar popup.
 - GrabAny doesn't read or ask for your passwords.
 
 **What they are used for**
 
-- The download is first tried **without** your cookies. Only if that fails is it tried again with them.
-- They are then used by GrabAny, yt-dlp or gallery-dl, and sent to the site they belong to. That site sees the download
+- They are used by GrabAny, yt-dlp or gallery-dl, and sent to the site they belong to. That site sees the download
   as coming from your account. Saving a lot in a short time could get an account limited.
 - They are not sent to the makers of GrabAny. There is no GrabAny server, no tracking and no statistics.
 
 **Where they are kept**
 
 - In a temporary file in the `partial` folder, not encrypted, deleted when the download ends. If the PC crashes or
-  loses power in the middle, the file stays until GrabAny is used again at least two days later. You can delete
-  the folder yourself at any time.
+  loses power in the middle, the file is deleted the next time GrabAny starts. You can also delete the folder yourself.
 
 **Pixiv**
 
@@ -125,8 +124,8 @@ their network addresses. All the code is in this repository if you want to check
 
 The extension finds what you clicked: the picture, the post's own link, the file, or the stream the page loaded.
 It passes that to `GrabAny.exe`, which downloads pictures, plain video files and ordinary streams itself. For everything
-else it runs yt-dlp or, for picture sites, gallery-dl. If a site refuses, it retries with your browser's
-cookies (see [Your logins and cookies](#your-logins-and-cookies)).
+else it runs yt-dlp or, for picture sites, gallery-dl. If that fails, it retries with your browser's
+cookies, unless you turned that off (see [Your logins and cookies](#your-logins-and-cookies)).
 
 What makes it fast:
 

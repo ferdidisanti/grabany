@@ -14,23 +14,27 @@ paint();
 darkMode.addEventListener("change", paint);
 
 // ---------- hotkey, dragging and appearance ----------
-chrome.storage.sync.get({ ctrl: true, alt: true, shift: false, button: 2, drag: "popup", theme: "system", originals: true }).then((v) => {
+chrome.storage.sync.get({ ctrl: true, alt: true, shift: false, button: 2, drag: "popup", theme: "system", originals: true, logins: true }).then((v) => {
   keys.forEach((k) => ($(k).checked = v[k]));
   $("button").value = v.button;
   for (const name of ["drag", "theme"]) {
     const el = document.querySelector(`[name="${name}"][value="${v[name]}"]`);
     if (el) el.checked = true;
   }
-  $("originals").checked = v.originals;
-  originalsNote();
+  for (const id of switches) $(id).checked = v[id];
+  notes();
   album();
   paint();
 });
 
-function originalsNote() {
+const switches = ["originals", "logins"];
+function notes() {
   $("originals-note").textContent = $("originals").checked
-    ? "Saves the full-size picture where it can be found. This can take a few seconds."
-    : "Saves the picture as you see it, right away.";
+    ? "Saves the picture at once, then replaces it if a larger one is found."
+    : "Saves the picture as you see it, and nothing more.";
+  $("logins-note").textContent = $("logins").checked
+    ? "Only if a download fails without one. It is then tried again with your login."
+    : "GrabAny never reads your logins. Private and members-only posts won't work.";
 }
 
 // Album saving is the hotkey with Shift switched the other way.
@@ -52,9 +56,9 @@ document.addEventListener("change", (e) => {
     paint();
     return chrome.storage.sync.set({ [el.name]: el.value });
   }
-  if (el.id === "originals") {
-    originalsNote();
-    return chrome.storage.sync.set({ originals: el.checked });
+  if (switches.includes(el.id)) {
+    notes();
+    return chrome.storage.sync.set({ [el.id]: el.checked });
   }
   if (keys.includes(el.id) && !keys.some((k) => $(k).checked)) {
     el.checked = true; // without a key, every click would download

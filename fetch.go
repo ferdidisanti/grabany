@@ -63,6 +63,9 @@ func newFetcher(t *http.Transport, jar http.CookieJar, userAgent, referer string
 
 type statusError int
 
+// refused tells whether a login could make a difference.
+func (e statusError) refused() bool { return e == 401 || e == 402 || e == 403 }
+
 func (e statusError) Error() string {
 	return fmt.Sprintf("the site answered %d %s", int(e), http.StatusText(int(e)))
 }
