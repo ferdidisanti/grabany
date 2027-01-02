@@ -3,7 +3,7 @@
 // The same program is used three ways:
 //   - double-clicked: installs itself (see install.go)
 //   - started by the browser: receives clicks from the extension (see host.go)
-//   - "uninstall": removes everything
+//   - "uninstall", or renamed to "Uninstall ...exe": removes everything (see uninstall.go)
 package main
 
 import (
@@ -25,6 +25,9 @@ func main() {
 	if len(os.Args) > 1 {
 		arg = os.Args[1]
 	}
+	if arg == "" && strings.HasPrefix(strings.ToLower(filepath.Base(os.Args[0])), "uninstall") {
+		arg = "uninstall"
+	}
 	switch {
 	case strings.HasPrefix(arg, "chrome-extension://"):
 		if arg != "chrome-extension://"+extensionID+"/" {
@@ -34,7 +37,7 @@ func main() {
 	case arg == "update":
 		updateYtDlp()
 	case arg == "uninstall":
-		finish(uninstall())
+		runUninstall()
 	case arg == "" || arg == "install":
 		finish(install())
 	default:
@@ -42,12 +45,14 @@ func main() {
 	}
 }
 
+var stdin = bufio.NewReader(os.Stdin)
+
 func finish(err error) {
 	if err != nil {
 		fmt.Println("\nSomething went wrong:", err)
 	}
 	fmt.Print("\nPress Enter to close this window.")
-	bufio.NewReader(os.Stdin).ReadString('\n')
+	stdin.ReadString('\n')
 	if err != nil {
 		os.Exit(1)
 	}

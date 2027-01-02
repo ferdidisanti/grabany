@@ -1,2 +1,3 @@
-GrabAny.exe
+*.exe
+*.zip
 dist/

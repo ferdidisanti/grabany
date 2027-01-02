@@ -18,6 +18,15 @@ import (
 
 func updateStamp() string { return filepath.Join(homeDir(), "tools", "last-update") }
 
+// toolEnv keeps the tools' temporary files and caches inside GrabAny's folder,
+// so cancelled downloads and uninstalling leave nothing behind elsewhere.
+func toolEnv(tmp string) []string {
+	return append(os.Environ(), "TEMP="+tmp, "TMP="+tmp, "TMPDIR="+tmp,
+		"DENO_DIR="+filepath.Join(cacheDir(), "deno"))
+}
+
+func cacheDir() string { return filepath.Join(homeDir(), "cache") }
+
 func partialDir() string { return filepath.Join(homeDir(), "partial") }
 
 // cleanPartial removes what downloads left behind if the browser was closed on them.
@@ -48,6 +57,7 @@ func updateYtDlp() {
 	os.Chtimes(updateStamp(), time.Now(), time.Now())
 	cmd := exec.Command(toolPath("yt-dlp"), "--ignore-config", "-U")
 	hideWindow(cmd)
+	cmd.Env = toolEnv(partialDir())
 	cmd.Run()
 }
 
@@ -61,14 +71,6 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		return
 	}
 
-	cookieFile, err := writeCookies(req.Cookies)
-	if err != nil {
-		log.Print("cookies: ", err)
-	}
-	if cookieFile != "" {
-		defer os.Remove(cookieFile)
-	}
-
 	// Unfinished files stay out of the Downloads folder.
 	partial, err := os.MkdirTemp(partialDir(), "job-")
 	if err != nil {
@@ -76,6 +78,10 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		return
 	}
 	defer os.RemoveAll(partial)
+	cookieFile, err := writeCookies(req.Cookies, partial)
+	if err != nil {
+		log.Print("cookies: ", err)
+	}
 
 	reason := ""
 	done := func(path string) {
@@ -136,7 +142,7 @@ func hasImage(req *Request) bool {
 
 func ytDlpArgs(req *Request, a Attempt, cookies, dir, partial string) []string {
 	args := []string{
-		"--ignore-config", "--encoding", "utf-8", "--no-colors", "--newline", "--progress",
+		"--ignore-config", "--cache-dir", cacheDir(), "--encoding", "utf-8", "--no-colors", "--newline", "--progress",
 		"--no-playlist", "--playlist-items", "1",
 		"--windows-filenames", "-P", "home:" + dir, "-P", "temp:" + partial, "-o", "%(title).120B [%(id).40B].%(ext)s",
 		// Best resolution; at equal quality prefer formats every player opens.
@@ -178,6 +184,7 @@ func runYtDlp(ctx context.Context, req *Request, a Attempt, cookies, partial str
 	cmd := exec.CommandContext(ctx, toolPath("yt-dlp"), ytDlpArgs(req, a, cookies, downloadsDir(), partial)...)
 	hideWindow(cmd)
 	cmd.Cancel = func() error { return killTree(cmd.Process) }
+	cmd.Env = toolEnv(partial)
 	cmd.WaitDelay = 5 * time.Second
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -254,12 +261,12 @@ func lastError(stderr string) string {
 	return out
 }
 
-// writeCookies saves cookies in the format yt-dlp reads. The caller deletes the file.
-func writeCookies(cookies []Cookie) (string, error) {
+// writeCookies saves cookies in the format yt-dlp reads. The caller deletes dir.
+func writeCookies(cookies []Cookie, dir string) (string, error) {
 	if len(cookies) == 0 {
 		return "", nil
 	}
-	f, err := os.CreateTemp("", "grabany-*.txt") // readable only by this user
+	f, err := os.CreateTemp(dir, "cookies-*.txt") // readable only by this user
 	if err != nil {
 		return "", err
 	}

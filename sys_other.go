@@ -15,9 +15,15 @@ import (
 func registerHost(string) error { return errors.New("only Windows is supported") }
 func unregisterHost()           {}
 func startDetached(string)      {}
-func copyText(string)           {}
-func downloadsDir() string      { return filepath.Join(homeDir(), "Downloads") }
-func hideWindow(cmd *exec.Cmd)  { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
+func unregisterApp()            {}
+func stopProcesses(string)      {}
+
+func registerApp(home, exe, version string) error { return nil }
+func deleteAfterExit(string) error                { return nil }
+
+func copyText(string)          {}
+func downloadsDir() string     { return filepath.Join(homeDir(), "Downloads") }
+func hideWindow(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
 func killTree(p *os.Process) error {
 	return syscall.Kill(-p.Pid, syscall.SIGKILL)
 }
