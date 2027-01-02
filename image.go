@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -11,7 +10,6 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -22,15 +20,15 @@ import (
 const maxImage = 300 << 20
 
 // saveImage saves the first of the attempt's addresses (best quality first)
-// that really is a picture. Animated GIFs are saved as MP4.
-func saveImage(ctx context.Context, req *Request, a Attempt, partial string) (string, error) {
+// that really is a picture, exactly as the site sends it.
+func saveImage(ctx context.Context, req *Request, a Attempt) (string, error) {
 	var firstErr error
 	for _, u := range a.URLs {
 		data, err := loadImage(ctx, req, u, a.Referer)
 		if err == nil {
 			ext := mediaExt(data)
 			if ext != "" {
-				return storeImage(ctx, data, imageName(u, a.Name), ext, partial)
+				return storeImage(data, imageName(u, a.Name), ext)
 			}
 			err = errors.New("the site didn't send a picture")
 		}
@@ -72,7 +70,7 @@ func fetchImage(ctx context.Context, u, referer, userAgent string, cookies []Coo
 		return nil, err
 	}
 	// Ask for formats every program opens where the site offers a choice.
-	r.Header.Set("Accept", "image/png,image/jpeg,image/gif,video/mp4;q=0.9,image/*;q=0.8")
+	r.Header.Set("Accept", "image/png,image/jpeg,image/gif,image/*;q=0.8")
 	if userAgent != "" {
 		r.Header.Set("User-Agent", userAgent)
 	}
@@ -148,16 +146,6 @@ func mediaExt(b []byte) string {
 	return ""
 }
 
-func animated(b []byte, ext string) bool {
-	switch ext {
-	case ".gif": // one graphic control block per frame
-		return bytes.Count(b, []byte{0x00, 0x21, 0xF9, 0x04}) > 1
-	case ".webp":
-		return len(b) > 34 && string(b[12:16]) == "VP8X" && b[20]&2 != 0
-	}
-	return false
-}
-
 var badName = regexp.MustCompile(`[<>:"/\\|?*\x00-\x1f]+`)
 var reservedName = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com\d|lpt\d)$`)
 
@@ -182,14 +170,7 @@ func imageName(u, fallback string) string {
 	return "image"
 }
 
-func storeImage(ctx context.Context, data []byte, name, ext, partial string) (string, error) {
-	if animated(data, ext) {
-		if mp4, err := toMP4(ctx, data, ext, partial); err == nil {
-			data, ext = mp4, ".mp4"
-		} else if ctx.Err() != nil {
-			return "", ctx.Err()
-		} // otherwise keep the original animation
-	}
+func storeImage(data []byte, name, ext string) (string, error) {
 	for i := 1; ; i++ {
 		file := name + ext
 		if i > 1 {
@@ -213,19 +194,4 @@ func storeImage(ctx context.Context, data []byte, name, ext, partial string) (st
 		}
 		return dst, nil
 	}
-}
-
-func toMP4(ctx context.Context, data []byte, ext, partial string) ([]byte, error) {
-	in, out := filepath.Join(partial, "in"+ext), filepath.Join(partial, "out.mp4")
-	if err := os.WriteFile(in, data, 0o600); err != nil {
-		return nil, err
-	}
-	cmd := exec.CommandContext(ctx, toolPath("ffmpeg"), "-nostdin", "-loglevel", "error", "-y", "-i", in,
-		"-vf", "scale=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
-		"-an", "-movflags", "+faststart", out)
-	hideWindow(cmd)
-	if err := cmd.Run(); err != nil {
-		return nil, err
-	}
-	return os.ReadFile(out)
 }
