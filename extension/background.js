@@ -72,12 +72,22 @@ function plan(c, seen, topUrl, frameId, originals) {
   if (c.manyVideos) add(c.direct, "direct");
   add(c.frameUrl, "site", { referer: topUrl }); // only sites yt-dlp specifically supports
   add(c.direct, "direct");
-  const near = [...seen.filter((m) => m.frameId === frameId), ...seen.filter((m) => m.frameId !== frameId)];
+  // The clicked file is known, so anything else the page loaded is another video.
+  if (c.direct && c.manyVideos) return out;
+  const near = c.direct ? [] : [...seen.filter((m) => m.frameId === frameId), ...seen.filter((m) => m.frameId !== frameId)];
   for (const kind of ["stream", "file"])
     near.filter((m) => m.kind === kind).slice(0, 8).forEach((m) => add(m.url, "direct", { duration: c.duration, name: c.name }));
   add(c.frameUrl, "page", { referer: topUrl });
   if (frameId !== 0) add(topUrl, "page");
   return out;
+}
+
+// The site refused without a login. Cookies are only read now, and only if allowed.
+async function lend(id) {
+  const { urls, tabId } = jobs.get(id);
+  const { logins } = await chrome.storage.sync.get({ logins: true });
+  const cookies = logins ? await cookiesFor(urls, tabId).catch(() => []) : [];
+  if (jobs.has(id)) port?.postMessage({ type: "cookies", id, cookies, off: !logins });
 }
 
 async function cookiesFor(urls, tabId) {
@@ -156,6 +166,7 @@ function connect() {
   p.onMessage.addListener((m) => {
     if (m.state === "note" && past.has(m.id)) return toast(past.get(m.id).tabId, m);
     if (!jobs.has(m.id)) return;
+    if (m.state === "login") return lend(m.id);
     if (m.state === "done" || m.state === "error") finish(m.id, m);
     else toast(jobs.get(m.id).tabId, m);
   });
@@ -216,9 +227,9 @@ async function grab(click, from, id = crypto.randomUUID()) {
     const { originals } = await chrome.storage.sync.get({ originals: true });
     const attempts = plan(click, seen, from.url, from.frameId, originals);
     if (!attempts.length) return finish(id, { id, state: "error", title: "Nothing here", text: "GrabAny couldn't find a video, image or GIF at that spot." });
-    const cookies = await cookiesFor(attempts.flatMap((a) => a.urls || a.url).filter((u) => /^https?:/i.test(u)), tabId);
     if (!jobs.has(id)) return; // cancelled meanwhile
-    connect().postMessage({ type: "grab", id, dir, attempts, cookies, userAgent: navigator.userAgent });
+    jobs.get(id).urls = attempts.flatMap((a) => a.urls || a.url).filter((u) => /^https?:/i.test(u));
+    connect().postMessage({ type: "grab", id, dir, attempts, userAgent: navigator.userAgent });
   } catch (e) {
     finish(id, { id, state: "error", title: "Download failed", text: String(e.message || e), actions: ["retry"] });
   }

@@ -76,9 +76,12 @@ func loadImage(ctx context.Context, req *Request, u, referer string) ([]byte, er
 	}
 	// As with videos: without your login first.
 	data, err := fetchImage(ctx, u, referer, req.UserAgent, nil)
-	if err != nil && len(req.Cookies) > 0 && ctx.Err() == nil {
-		if again, err2 := fetchImage(ctx, u, referer, req.UserAgent, req.Cookies); err2 == nil {
-			return again, nil
+	var status statusError
+	if errors.As(err, &status) && status.refused() {
+		if cookies := req.login.cookies(ctx); len(cookies) > 0 {
+			if again, err2 := fetchImage(ctx, u, referer, req.UserAgent, cookies); err2 == nil {
+				return again, nil
+			}
 		}
 	}
 	return data, err
@@ -105,7 +108,7 @@ func fetchImage(ctx context.Context, u, referer, userAgent string, cookies []Coo
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return nil, errors.New("the site answered " + resp.Status)
+		return nil, statusError(resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxImage+1))
 	if err == nil && len(data) > maxImage {

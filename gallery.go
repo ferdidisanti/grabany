@@ -120,14 +120,20 @@ type galleryItem struct {
 
 // saveOriginal finds the clicked picture in the post it belongs to and saves
 // the original. It returns "" if it can't be sure which picture was meant.
-func saveOriginal(ctx context.Context, dir string, a Attempt, cookies, tmp string) string {
+func saveOriginal(ctx context.Context, dir string, a Attempt, login *login, tmp string) string {
 	search, cancel := context.WithTimeout(ctx, searchTime)
 	defer cancel()
 	for _, post := range a.URLs {
 		if !gallerySite(ctx, post) {
 			continue
 		}
-		for _, c := range []string{"", cookies} {
+		c := ""
+		for try := range 2 {
+			if try > 0 {
+				if c = login.cookieFile(ctx, tmp); c == "" {
+					break
+				}
+			}
 			items, err := listGallery(search, post, c, tmp)
 			if n := pickItem(items, a.Src, a.Ratio, post == a.Link); n > 0 {
 				// Usually the address is all that is needed, which saves starting gallery-dl again.
@@ -149,7 +155,7 @@ func saveOriginal(ctx context.Context, dir string, a Attempt, cookies, tmp strin
 				log.Printf("gallery-dl %s: stopped looking", post)
 				return ""
 			}
-			if cookies == "" || err == nil {
+			if err == nil {
 				break // a login wouldn't change this
 			}
 		}
@@ -262,7 +268,7 @@ func fetchItem(ctx context.Context, saveTo, post string, n int, cookies, tmp str
 
 // ---------- a whole album ----------
 
-func saveAlbum(ctx context.Context, req *Request, a Attempt, cookies, tmp string, send func(Status)) {
+func saveAlbum(ctx context.Context, req *Request, a Attempt, tmp string, send func(Status)) {
 	status := func(state, title, text string) {
 		s := Status{ID: req.ID, State: state, Title: title, Text: text}
 		if state == "error" {
@@ -284,7 +290,13 @@ func saveAlbum(ctx context.Context, req *Request, a Attempt, cookies, tmp string
 		name := albumName(post)
 		dir := filepath.Join(saveDir(req), name)
 		postReason := ""
-		for _, c := range []string{"", cookies} {
+		c := ""
+		for try := range 2 {
+			if try > 0 {
+				if c = req.login.cookieFile(ctx, tmp); c == "" {
+					break
+				}
+			}
 			saved, had, errText := runAlbum(ctx, post, dir, c, tmp, func(n int) {
 				status("work", "Saving album…", fmt.Sprintf("%d saved", n))
 			})
@@ -313,7 +325,7 @@ func saveAlbum(ctx context.Context, req *Request, a Attempt, cookies, tmp string
 			if errText != "" {
 				postReason = errText
 			}
-			if cookies == "" || errText == "" {
+			if errText == "" {
 				break
 			}
 		}
@@ -325,7 +337,7 @@ func saveAlbum(ctx context.Context, req *Request, a Attempt, cookies, tmp string
 		reason = "No album was found here, or this site's albums aren't supported."
 	}
 	if blame != "" && reason != needsPixiv {
-		send(failed(req.ID, explain(reason, blame)))
+		send(failed(req.ID, req.login.hint(explain(reason, blame))))
 		return
 	}
 	status("error", "Album not saved", reason)
