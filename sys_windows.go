@@ -161,3 +161,18 @@ func copyText(s string) {
 	cmd.Stdin = strings.NewReader(s)
 	cmd.Run()
 }
+
+// systemProxy returns the proxy set in Windows Settings, and the addresses that skip it.
+func systemProxy() (server, bypass string) {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Internet Settings`, registry.QUERY_VALUE)
+	if err != nil {
+		return "", ""
+	}
+	defer k.Close()
+	if on, _, err := k.GetIntegerValue("ProxyEnable"); err != nil || on == 0 {
+		return "", ""
+	}
+	server, _, _ = k.GetStringValue("ProxyServer")
+	bypass, _, _ = k.GetStringValue("ProxyOverride")
+	return server, bypass
+}

@@ -32,7 +32,7 @@ chrome.webRequest.onHeadersReceived.addListener(async (d) => {
     const list = (all[d.tabId] ||= []);
     if (list.some((m) => m.url === d.url)) return;
     list.push({ url: d.url, kind, frameId: d.frameId });
-    if (list.length > 40) list.shift();
+    if (list.length > 150) list.shift();
   }
   saveMedia();
 }, { urls: ["http://*/*", "https://*/*"], types: ["main_frame", "xmlhttprequest", "media", "object", "other"] }, ["responseHeaders"]);
@@ -59,6 +59,9 @@ function plan(c, seen, topUrl, frameId, originals) {
     out.push({ kind: "image", url: "", urls, name: c.image.name, referer });
     return out;
   }
+  // The stream the page is playing needs no looking up.
+  const stream = c.stream?.url || (c.stream?.id && seen.find((m) => m.kind === "stream" && m.url.includes(`/${c.stream.id}/`) && /\/pl\/[^/]+\.m3u8/.test(m.url))?.url);
+  if (stream) add(stream, "stream", { duration: c.duration, name: c.name });
   if (c.isGif) add(c.direct, "direct"); // a post can hold several; this is the clicked one
   add(c.permalink, "page");
   add(c.link, "page");
@@ -71,7 +74,7 @@ function plan(c, seen, topUrl, frameId, originals) {
   add(c.direct, "direct");
   const near = [...seen.filter((m) => m.frameId === frameId), ...seen.filter((m) => m.frameId !== frameId)];
   for (const kind of ["stream", "file"])
-    near.filter((m) => m.kind === kind).slice(0, 8).forEach((m) => add(m.url, "direct", { duration: c.duration }));
+    near.filter((m) => m.kind === kind).slice(0, 8).forEach((m) => add(m.url, "direct", { duration: c.duration, name: c.name }));
   add(c.frameUrl, "page", { referer: topUrl });
   if (frameId !== 0) add(topUrl, "page");
   return out;
@@ -119,6 +122,12 @@ function pickFolder() {
 
 // ---------- talking to the Windows app ----------
 let port = null;
+let idle;
+// The app stays connected for a while, so the next click doesn't wait for it to start.
+function rest() {
+  clearTimeout(idle);
+  idle = setTimeout(() => { if (jobs.size) return rest(); port?.disconnect(); port = null; }, 10 * 60_000);
+}
 const jobs = new Map(); // id -> tabId
 
 function toast(tabId, m) {
@@ -130,7 +139,7 @@ async function finish(id, m) {
   if (tabId === undefined) return;
   jobs.delete(id);
   toast(tabId, m);
-  if (!jobs.size) { port?.disconnect(); port = null; }
+  rest();
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   const win = tab && (await chrome.windows.get(tab.windowId).catch(() => null));
   if (!tab?.active || !win?.focused)
@@ -159,14 +168,13 @@ function connect() {
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!sender.tab) return;
   if (msg.type === "grab") grab(msg, sender);
+  if (msg.type === "warm") { connect().postMessage({ type: "warm" }); rest(); }
   // Dragging can start in one frame and end in another (see drag.js).
   if (msg.type === "drag-relay")
     chrome.tabs.sendMessage(sender.tab.id, msg.message, msg.top ? { frameId: 0 } : {}).catch(() => {});
   if (msg.type === "cancel" && jobs.get(msg.id) === sender.tab.id) {
     port?.postMessage({ type: "cancel", id: msg.id });
     jobs.delete(msg.id);
-    // Leave the port open briefly so the app can stop the download itself.
-    setTimeout(() => { if (!jobs.size) { port?.disconnect(); port = null; } }, 1500);
   }
 });
 

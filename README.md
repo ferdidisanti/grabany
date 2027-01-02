@@ -26,8 +26,8 @@ Browsers don't let programs remove extensions, so take GrabAny off `chrome://ext
 
 - **Videos:** the best quality available, usually MP4.
 - **Images:** the original file, in full size where the site offers it. On hundreds of image sites,
-  gallery-dl finds the original. Looking for it can take a few seconds: to save pictures as you see them, right away,
-  turn off **Look for the original** in the toolbar popup.
+  gallery-dl finds the original. The picture you see is saved right away, then replaced if a better one turns up.
+  To keep just the one you see, turn off **Look for the original** in the toolbar popup.
 - **Albums:** add **Shift** to the hotkey to save every picture in a post into its own folder in Downloads
   (up to 200). This works on the sites gallery-dl supports; some need you to be logged in.
 - **Animations on Pixiv** are saved as MP4.
@@ -105,10 +105,18 @@ their network addresses. All the code is in this repository if you want to check
 
 ## How it works
 
-The app downloads images itself. For videos, the extension finds the clicked one: the post's own link, the file, or the stream the page loaded.
-It passes that to `GrabAny.exe`, which runs yt-dlp or, for
-picture sites, gallery-dl. If a site refuses, it retries with your browser's
+The extension finds what you clicked: the picture, the post's own link, the file, or the stream the page loaded.
+It passes that to `GrabAny.exe`, which downloads pictures, plain video files and ordinary streams itself. For everything
+else it runs yt-dlp or, for picture sites, gallery-dl. If a site refuses, it retries with your browser's
 cookies (see [Your logins and cookies](#your-logins-and-cookies)).
+
+What makes it fast:
+
+- Files are fetched over up to 16 connections at once, and streams up to 24 pieces at a time. This helps most on sites that limit
+  the speed of each connection. It can't go faster than your internet connection.
+- On X and Reddit, it uses the stream the page is already playing, so nothing has to be looked up.
+- Holding the hotkey's keys, or starting to drag, already starts `GrabAny.exe` and yt-dlp. They stay ready in the background for
+  10 minutes after the last use, and stop when you close the browser. Your cookies are still only read when you click or drop.
 
 - Something failing? See `%LOCALAPPDATA%\GrabAny\log.txt`.
 - Build from source: install Go and run `build.sh`. It also makes the release zip if `zip` is installed.

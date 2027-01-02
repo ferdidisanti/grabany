@@ -18,7 +18,7 @@ type Attempt struct {
 	// dedicated support for the site, "direct" = the media file or stream itself,
 	// "image" = a picture, at any of URLs, "gallery" = the original of a picture
 	// belonging to one of the posts in URLs, "album" = everything in the first
-	// of URLs that is an album.
+	// of URLs that is an album, "stream" = an HLS stream to be fetched without yt-dlp.
 	Kind     string  `json:"kind"`
 	Referer  string  `json:"referer"`
 	Duration float64 `json:"duration"` // if set, reject videos of another length
@@ -55,7 +55,7 @@ type Request struct {
 
 type Status struct {
 	ID      string   `json:"id"`
-	State   string   `json:"state"` // work, done, error; for Pixiv: open, connected, disconnected, error; "folder" with the path in Text
+	State   string   `json:"state"` // work, saved (but still looking for better), done, error; for Pixiv: open, connected, disconnected, error; "folder" with the path in Text
 	Title   string   `json:"title,omitempty"`
 	Text    string   `json:"text"`
 	Percent *float64 `json:"percent,omitempty"`
@@ -100,6 +100,8 @@ func runHost(in io.Reader, out io.Writer) {
 			break // browser closed the connection
 		}
 		switch req.Type {
+		case "warm": // a click is about to come
+			go prepare()
 		case "pixiv-status":
 			send(Status{ID: req.ID, State: pixivState()})
 		case "pick-folder":
@@ -151,6 +153,7 @@ func runHost(in io.Reader, out io.Writer) {
 	}
 	jobsMu.Unlock()
 	wg.Wait()
+	dropWarm()
 
 	// Sites change constantly; keep the tools current, at most once a day.
 	if st, err := os.Stat(updateStamp()); err != nil || time.Since(st.ModTime()) > 24*time.Hour {

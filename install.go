@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 //go:embed extension
@@ -28,14 +29,13 @@ type tool struct {
 	// For downloads without a checksum file, GitHub's own record is used instead.
 	repo, asset, as string
 	optional        bool
+	get             func() error // for anything else
 }
 
 const gh = "https://github.com/"
 
 var tools = []tool{
-	{label: "yt-dlp (video downloader)",
-		url:  gh + "yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe",
-		sums: gh + "yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS"},
+	{label: "yt-dlp (video downloader)", get: getYtDlp},
 	{label: "gallery-dl (original pictures and albums)",
 		repo: "gdl-org/builds", asset: "gallery-dl_windows.exe", as: "gallery-dl.exe", optional: true},
 	{label: "Deno (needed for YouTube)",
@@ -66,6 +66,9 @@ func install() error {
 	}
 	exe, err := copySelf(home)
 	if err != nil {
+		return fmt.Errorf("copying the app: %w", err)
+	}
+	if err := installCurl(exe); err != nil {
 		return fmt.Errorf("copying the app: %w", err)
 	}
 	extDir := filepath.Join(home, "extension")
@@ -129,9 +132,17 @@ func copySelf(home string) (string, error) {
 		return "", err
 	}
 	// A running exe can't be overwritten, but it can be renamed.
-	os.Remove(dst + ".old")
-	os.Rename(dst, dst+".old")
+	setAside(dst)
 	return dst, os.WriteFile(dst, data, 0o755)
+}
+
+// setAside makes way for a new version of a program that may be running.
+func setAside(exe string) {
+	old, _ := filepath.Glob(exe + ".*.old")
+	for _, o := range append(old, exe+".old") {
+		os.Remove(o) // fails for those still running; they go next time
+	}
+	os.Rename(exe, fmt.Sprintf("%s.%d.old", exe, time.Now().UnixNano()))
 }
 
 func writeExtension(dir string) error {
@@ -152,6 +163,9 @@ func writeExtension(dir string) error {
 }
 
 func (t tool) fetch(dir string) error {
+	if t.get != nil {
+		return t.get()
+	}
 	want := t.files
 	if want == nil {
 		want = []string{path.Base(t.url)}

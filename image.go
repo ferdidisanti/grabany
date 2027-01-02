@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -22,9 +21,32 @@ const maxImage = 300 << 20
 // saveImage saves the first of the attempt's addresses (best quality first)
 // that really is a picture, exactly as the site sends it.
 func saveImage(ctx context.Context, req *Request, a Attempt) (string, error) {
+	// All addresses are tried at once, so one that fails costs no time.
+	type result struct {
+		data []byte
+		err  error
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	results := make([]chan result, len(a.URLs))
+	for i, u := range a.URLs {
+		results[i] = make(chan result, 1)
+		go func() {
+			if i >= 3 { // rarely needed
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(2 * time.Second):
+				}
+			}
+			data, err := loadImage(ctx, req, u, a.Referer)
+			results[i] <- result{data, err}
+		}()
+	}
 	var firstErr error
-	for _, u := range a.URLs {
-		data, err := loadImage(ctx, req, u, a.Referer)
+	for i, u := range a.URLs {
+		r := <-results[i]
+		data, err := r.data, r.err
 		if err == nil {
 			ext := mediaExt(data)
 			if ext != "" {
@@ -77,7 +99,7 @@ func fetchImage(ctx context.Context, u, referer, userAgent string, cookies []Coo
 	if referer != "" {
 		r.Header.Set("Referer", referer)
 	}
-	resp, err := (&http.Client{Jar: cookieJar(cookies)}).Do(r)
+	resp, err := (&http.Client{Transport: transport, Jar: cookieJar(cookies)}).Do(r)
 	if err != nil {
 		return nil, err
 	}
@@ -171,27 +193,17 @@ func imageName(u, fallback string) string {
 }
 
 func storeImage(dir string, data []byte, name, ext string) (string, error) {
-	for i := 1; ; i++ {
-		file := name + ext
-		if i > 1 {
-			file = fmt.Sprintf("%s (%d)%s", name, i, ext)
-		}
-		dst := filepath.Join(dir, file)
-		f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
-		if errors.Is(err, os.ErrExist) && i < 1000 {
-			continue // never overwrite
-		}
-		if err != nil {
-			return "", err
-		}
-		_, err = f.Write(data)
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
-		if err != nil {
-			os.Remove(dst)
-			return "", err
-		}
-		return dst, nil
+	dst, f, err := newFile(dir, name, ext)
+	if err != nil {
+		return "", err
 	}
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(dst)
+		return "", err
+	}
+	return dst, nil
 }
