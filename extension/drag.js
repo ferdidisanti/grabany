@@ -1,7 +1,7 @@
 // Runs in every frame after content.js. Dragging a video or picture opens a panel
 // (always in the top frame) with the folders it can be dropped on.
 (() => {
-  const { warm, inspect, picked, inlineBlobs, stackAt, pictureAt, parentOf } = globalThis.grabany;
+  const { ours, at, warm, inspect, picked, inlineBlobs, stackAt, pictureAt, parentOf } = globalThis.grabany;
   const isTop = window === window.top;
   const DEFAULTS = { drag: "popup", theme: "system", home: "", folders: [] }; // drag: popup, bottom or off
   let settings = { ...DEFAULTS };
@@ -106,7 +106,8 @@
   chrome.runtime.onMessage.addListener((m) => {
     if (m.type === "dropped") dropped(m.where);
     if (isTop && m.type === "drag-open") { current = null; open(); }
-    if (isTop && m.type === "drag-hide") hide();
+    if (isTop && m.type === "drag-hide" && !panel?.choosing) hide();
+    if (isTop && m.type === "choose") open(at.x, at.y, { id: m.id, why: m.why });
   });
 
   // ---------- the panel ----------
@@ -154,6 +155,7 @@
     .row svg{flex:none}
     .row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .none{height:100%;display:grid;place-items:center}
+    .click [data-to]{cursor:pointer}
     .add{border-top:1px solid var(--line);border-radius:0;padding:14px 20px}
     .hot{background:var(--tint);color:var(--hot)}
     .big.hot{border-color:var(--hot);border-style:solid}
@@ -165,7 +167,8 @@
     .bottom .list .row{flex:none;max-width:200px;box-sizing:border-box}
     .bottom .add{border-top:0;border-left:1px solid var(--line)}`;
 
-  function open(x, y) {
+  // choosing: clicking picks a folder, instead of dropping on one.
+  function open(x, y, choosing) {
     hide();
     const bottom = settings.drag === "bottom";
     const W = innerWidth, H = innerHeight;
@@ -180,6 +183,7 @@
       [left, top] = spots.find(([l, t]) => l >= 12 && t >= 12 && l + w <= W - 12 && t + h <= H - 12) || [left, y > H / 2 ? 12 : top];
     }
     const host = document.createElement("div");
+    ours.add(host);
     host.style.cssText = `all:initial;position:fixed;inset:auto;left:${left}px;top:${top}px;width:${w}px;height:${h}px;margin:0;padding:0;border:0;background:none;overflow:visible;z-index:2147483647`;
     host.popover = "manual";
     const root = host.attachShadow({ mode: "closed" });
@@ -195,9 +199,9 @@
     big.dataset.dir = settings.home;
     icon(big, bottom ? 40 : 96, FOLDER, "M12 10v6m-2.6-2.6L12 16l2.6-2.6");
     const words = node("div", "", big);
-    words.style.cssText = "max-width:100%;min-width:0;display:grid;justify-items:center";
+    words.style.cssText = "width:100%;min-width:0;display:grid;justify-items:center";
     node("b", "", words, nameOf(settings.home));
-    node("span", "", words, "Drop here to save");
+    node("span", "", words, !choosing ? "Drop here to save" : choosing.why === "move" ? "Move it here" : "Save it here");
 
     const side = node("div", "side", p), list = node("div", "list", side);
     const others = ["", ...settings.folders].filter((d) => d !== settings.home);
@@ -217,26 +221,54 @@
     // Everything outside an open modal dialog ignores the mouse, so go inside it.
     ([...document.querySelectorAll("dialog:modal")].pop() || document.documentElement).append(host);
     try { host.showPopover(); } catch {}
-    panel = { host, root, hot: null };
+    panel = { host, root, hot: null, choosing };
+    if (choosing) p.classList.add("click");
   }
 
-  function hide() {
+  function hide(where = null) {
+    const choosing = panel?.choosing;
     panel?.host.remove();
     panel = null;
+    if (choosing) send({ type: "chosen", id: choosing.id, where });
   }
+  const zoneAt = (e) => (e.target === panel.host ? panel.root.elementFromPoint(e.clientX, e.clientY)?.closest("[data-to]") || null : null);
+  const light = (zone) => {
+    if (zone === panel.hot) return;
+    panel.hot?.classList.remove("hot");
+    zone?.classList.add("hot");
+    panel.hot = zone;
+  };
+  const meant = (zone) => (zone.dataset.to === "pick" ? { pick: true } : { folder: zone.dataset.dir });
+
+  // ---------- choosing with a click ----------
+  let pressed = false;
+  window.addEventListener("pointerdown", (e) => {
+    if (!e.isTrusted) return;
+    Object.assign(at, { x: e.clientX, y: e.clientY }); // to open the panel beside it
+    if (!panel?.choosing) return;
+    pressed = e.target === panel.host;
+    if (!pressed) hide(); // a click beside it cancels
+  }, true);
+  window.addEventListener("click", (e) => {
+    if (!panel?.choosing || !e.isTrusted || e.target !== panel.host) return;
+    e.stopImmediatePropagation();
+    const zone = pressed && zoneAt(e);
+    if (zone) hide(meant(zone));
+  }, true);
+  window.addEventListener("keydown", (e) => {
+    if (!panel?.choosing || !e.isTrusted || e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    hide();
+  }, true);
 
   // Handled before the page sees them, so it can't interfere or upload the picture itself.
   for (const t of ["dragenter", "dragover", "dragleave", "drop"])
     window.addEventListener(t, (e) => {
-      if (!panel || !e.isTrusted) return;
+      if (!panel || panel.choosing || !e.isTrusted) return;
       const over = e.target === panel.host;
       if (t === "dragleave" ? over : t !== "drop") {
-        const zone = over && t !== "dragleave" ? panel.root.elementFromPoint(e.clientX, e.clientY)?.closest("[data-to]") || null : null;
-        if (zone !== panel.hot) {
-          panel.hot?.classList.remove("hot");
-          zone?.classList.add("hot");
-          panel.hot = zone;
-        }
+        light(t === "dragleave" ? null : zoneAt(e));
       }
       if (!over) { if (t === "drop") hide(); return; }
       e.preventDefault();
@@ -247,10 +279,14 @@
       const zone = panel.root.elementFromPoint(e.clientX, e.clientY)?.closest("[data-to]");
       hide();
       if (!zone) return;
-      const where = zone.dataset.to === "pick" ? { pick: true } : { folder: zone.dataset.dir };
+      const where = meant(zone);
       if (current) dropped(where);
       else send({ type: "drag-relay", message: { type: "dropped", where } }); // dragged from another frame
     }, true);
   // No mouse movement is reported during a drag, so this means it ended unnoticed.
-  window.addEventListener("pointermove", (e) => { if (panel && e.isTrusted) hide(); }, true);
+  window.addEventListener("pointermove", (e) => {
+    if (!panel || !e.isTrusted) return;
+    if (panel.choosing) light(zoneAt(e));
+    else hide();
+  }, true);
 })();

@@ -40,8 +40,12 @@
     <div class="card">
       <div id="folders" role="radiogroup" aria-label="Default folder"></div>
       <button id="add" class="row"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Create or select folder</button>
+      <label class="row switch">
+        <span><b>Ask where to save each time</b><small id="ask-note"></small></span>
+        <input type="checkbox" id="ask" role="switch"><i></i>
+      </label>
     </div>
-    <p id="folder-note">Pick the default folder. The others show up when you drag.</p>
+    <p id="folder-note">Click a folder to make it the default. The others show up when you drag.</p>
   </section>
 
   <section>

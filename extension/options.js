@@ -14,7 +14,7 @@ paint();
 darkMode.addEventListener("change", paint);
 
 // ---------- hotkey, dragging and appearance ----------
-chrome.storage.sync.get({ ctrl: true, alt: true, shift: false, button: 2, drag: "popup", theme: "system", originals: true, logins: true }).then((v) => {
+chrome.storage.sync.get({ ctrl: true, alt: true, shift: false, button: 2, drag: "popup", theme: "system", originals: true, logins: true, ask: false }).then((v) => {
   keys.forEach((k) => ($(k).checked = v[k]));
   $("button").value = v.button;
   for (const name of ["drag", "theme"]) {
@@ -27,11 +27,14 @@ chrome.storage.sync.get({ ctrl: true, alt: true, shift: false, button: 2, drag: 
   paint();
 });
 
-const switches = ["originals", "logins"];
+const switches = ["originals", "logins", "ask"];
 function notes() {
   $("originals-note").textContent = $("originals").checked
     ? "Saves the picture at once, then replaces it if a larger one is found."
     : "Saves the picture as you see it, and nothing more.";
+  $("ask-note").textContent = $("ask").checked
+    ? "After the hotkey, click the folder you want."
+    : "The hotkey and albums use the default folder.";
   $("logins-note").textContent = $("logins").checked
     ? "Only if a download fails without one. It is then tried again with your login."
     : "GrabAny never reads your logins. Private and members-only posts won't work.";

@@ -112,7 +112,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		}
 		full := 100.0
 		s := Status{ID: req.ID, State: "done", Title: "Saved to " + dirName(req), Text: filepath.Base(path), Percent: &full,
-			Path: path, Actions: []string{"open", "show", "undo"}}
+			Path: path, Actions: fileButtons}
 		if before[filepath.Base(path)] && filepath.Dir(path) == saveDir(req) { // yt-dlp doesn't download again what is there
 			s.Title, s.Actions = "You already have this in "+dirName(req), []string{"open", "show"}
 		}

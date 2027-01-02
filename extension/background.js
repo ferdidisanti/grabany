@@ -165,7 +165,11 @@ function connect() {
   if (port) return port;
   const p = (port = chrome.runtime.connectNative(HOST));
   p.onMessage.addListener((m) => {
-    if (m.state === "note" && past.has(m.id)) return toast(past.get(m.id).tabId, m);
+    if (m.state === "note" && past.has(m.id)) {
+      const job = past.get(m.id);
+      if (m.path) Object.assign(job, { path: m.path, actions: m.actions }); // moved
+      return toast(job.tabId, m);
+    }
     if (!jobs.has(m.id)) return;
     if (m.state === "login") return lend(m.id);
     if (m.state === "done" || m.state === "error") finish(m.id, m);
@@ -186,6 +190,7 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!sender.tab) return;
   const from = { tabId: sender.tab.id, url: sender.tab.url, frameId: sender.frameId };
   if (msg.type === "grab") grab(msg, from);
+  if (msg.type === "chosen") chosen(msg, sender.tab.id);
   if (msg.type === "act") act(msg.id, msg.action, sender.tab.id);
   if (msg.type === "warm") { connect().postMessage({ type: "warm" }); rest(); }
   // Dragging can start in one frame and end in another (see drag.js).
@@ -194,6 +199,7 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg.type === "cancel" && jobs.get(msg.id)?.tabId === sender.tab.id) {
     port?.postMessage({ type: "cancel", id: msg.id });
     jobs.delete(msg.id);
+    choices.get(msg.id)?.done(null);
   }
 });
 
@@ -205,10 +211,39 @@ function act(id, action, tabId) {
     past.delete(id);
     return grab(job.click, job.from, id);
   }
+  if (action === "move") {
+    return choose(id, tabId, "move").then((where) => {
+      if (where && past.get(id) === job) connect().postMessage({ type: "move", id, path: job.path, dir: where.dir });
+      rest();
+    });
+  }
   if (action === "undo") job.actions = [];
   connect().postMessage({ type: action, id, path: job.path });
   rest();
 }
+
+// Shows the folders on the page and resolves with {dir}, or null if none was chosen.
+const choices = new Map(); // id -> {tabId, done}
+function choose(id, tabId, why) {
+  choices.get(id)?.done(null);
+  return new Promise((resolve) => {
+    const done = (v) => { if (choices.get(id)?.done === done) choices.delete(id); resolve(v); };
+    choices.set(id, { tabId, done });
+    chrome.tabs.sendMessage(tabId, { type: "choose", id, why }, { frameId: 0 }).catch(() => done(null));
+  });
+}
+async function chosen({ id, where }, tabId) {
+  const choice = choices.get(id);
+  if (choice?.tabId !== tabId) return;
+  if (!where) return choice.done(null);
+  if (where.pick) {
+    const dir = await pickFolder().catch(() => "");
+    return choice.done(dir ? { dir } : null);
+  }
+  const { folders } = await folderSettings();
+  choice.done(["", ...folders].includes(where.folder) ? { dir: where.folder } : null);
+}
+chrome.tabs.onRemoved.addListener((tabId) => { for (const c of [...choices.values()]) if (c.tabId === tabId) c.done(null); });
 
 async function grab(click, from, id = crypto.randomUUID()) {
   const { tabId } = from;
@@ -216,8 +251,18 @@ async function grab(click, from, id = crypto.randomUUID()) {
   toast(tabId, { id, state: "work", title: click.pick ? "Choose a folder…" : "Working on it…", text: "" });
   try {
     const { home, folders } = await folderSettings();
+    const { ask } = await chrome.storage.sync.get({ ask: false });
     // Only folders you chose yourself; anything else goes to the default one.
     let dir = ["", ...folders].includes(click.folder) ? click.folder : home;
+    if (ask && click.folder === undefined && !click.pick) {
+      toast(tabId, { id, state: "work", title: "Choose a folder…", text: "" });
+      const where = await choose(id, tabId, "save");
+      if (!jobs.has(id)) return;
+      if (!where) return finish(id, { id, state: "error", title: "Not saved", text: "No folder was chosen." });
+      dir = where.dir;
+      click = jobs.get(id).click = { ...click, folder: dir }; // not asked again when trying again
+      toast(tabId, { id, state: "work", title: "Working on it…", text: "" });
+    }
     if (click.pick) {
       dir = await pickFolder();
       if (!jobs.has(id)) return;

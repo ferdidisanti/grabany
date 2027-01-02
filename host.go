@@ -52,7 +52,7 @@ type Request struct {
 	UserAgent string    `json:"userAgent"`
 	Dir       string    `json:"dir"`  // where to save; "" = Downloads
 	Code      string    `json:"code"` // for "pixiv-code"
-	Path      string    `json:"path"` // for "open", "show" and "undo": what was saved
+	Path      string    `json:"path"` // for "open", "show", "undo" and "move": what was saved
 
 	login *login
 }
@@ -64,7 +64,7 @@ type Status struct {
 	Text    string   `json:"text"`
 	Percent *float64 `json:"percent,omitempty"`
 	Path    string   `json:"path,omitempty"`    // what was saved
-	Actions []string `json:"actions,omitempty"` // buttons to offer: open, show, undo, retry
+	Actions []string `json:"actions,omitempty"` // buttons to offer: open, show, move, undo, retry
 }
 
 // Native messaging: each message is a 32-bit length followed by JSON.
@@ -112,7 +112,7 @@ func runHost(in io.Reader, out io.Writer) {
 		switch req.Type {
 		case "warm": // a click is about to come
 			go prepare()
-		case "open", "show", "undo":
+		case "open", "show", "undo", "move":
 			go func() {
 				if s := fileAction(req); s.State != "" {
 					send(s)

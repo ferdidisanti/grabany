@@ -58,13 +58,13 @@ Browsers don't let programs remove extensions, so take GrabAny off `chrome://ext
 - **Images:** the original file, in full size where the site offers it. On hundreds of image sites,
   gallery-dl finds the original. The picture you see is saved right away, then replaced if a better one turns up.
   To keep just the one you see, turn off **Look for the original** in the toolbar popup.
-- **Albums:** add **Shift** to the hotkey to save every picture in a post into its own folder in Downloads
+- **Albums:** add **Shift** to the hotkey to save every picture in a post into its own folder inside your default folder
   (up to 200). This works on the sites gallery-dl supports; some need you to be logged in.
 - **Animations on Pixiv** are saved as MP4.
 - **GIFs:** a real GIF is saved as `.gif`. Many sites (X, Reddit) show "GIFs" that are really short videos;
   those are saved as MP4.
 - **Video thumbnails:** the video, not the thumbnail picture.
-- **Right after saving:** buttons to open the file, show it in its folder, or undo (it goes to the Recycle Bin).
+- **Right after saving:** buttons to open the file, show it in its folder, move it to another folder, or undo (it goes to the Recycle Bin).
 
 ## Does it work on…?
 
@@ -80,6 +80,15 @@ These were tried for real in January 2027, with one public video each and withou
 | **Refused** | Tumblr |
 
 The test ran on a server, which sites trust less than a home connection, so you may have more luck than it did.
+
+## Folders
+
+Click the GrabAny icon in the toolbar to add folders, for example one for each project.
+
+- The one marked **Default** is used by the hotkey and for albums, and is the big area when you drag.
+- Working on something else? Click another folder to make that the default.
+- **Ask where to save each time** shows your folders after the hotkey, so you can click the one you want.
+- Saved to the wrong one? Click **Move** on the message.
 
 ## What it can't download
 
