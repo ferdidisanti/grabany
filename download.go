@@ -154,6 +154,9 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 	}()
 
 	attempts := req.Attempts
+	if req.Audio || len(req.Subtitles) > 0 { // yt-dlp finds the separate sound and the subtitles
+		attempts = slices.DeleteFunc(slices.Clone(attempts), func(a Attempt) bool { return a.Kind == "stream" })
+	}
 	// A picture is saved as shown right away; looking for something better comes after.
 	if i := slices.IndexFunc(attempts, func(a Attempt) bool { return a.Kind == "image" }); i > 0 &&
 		!slices.ContainsFunc(attempts, func(a Attempt) bool { return a.Kind == "page" }) {
@@ -233,6 +236,12 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 			if ctx.Err() != nil {
 				return
 			}
+			if err == nil && req.Audio {
+				if path, err = soundOf(ctx, path); err == errNoSound {
+					send(failed(req.ID, explain(err.Error(), a.URL)))
+					return
+				}
+			}
 			if err == nil {
 				if path, err = keep(path, req, a); err == nil {
 					done(path)
@@ -267,6 +276,12 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 			if strings.Contains(errText, "curl exited") && ctx.Err() == nil {
 				log.Printf("%s %s: fast download failed", a.Kind, a.URL)
 				path, errText = runYtDlp(ctx, req, a, cookies, partial, "", &found, send)
+			}
+			if strings.Contains(errText, "subtitle") && len(req.Subtitles) > 0 && ctx.Err() == nil { // better without than not at all
+				log.Printf("%s %s: %s", a.Kind, a.URL, errText)
+				plain := *req
+				plain.Subtitles = nil
+				path, errText = runYtDlp(ctx, &plain, a, cookies, partial, curlPath(), &found, send)
 			}
 			if ctx.Err() != nil {
 				return
@@ -355,8 +370,6 @@ func ytDlpArgs(req *Request, a Attempt, cookies, dir, partial, curl string) []st
 		"--ignore-config", "--cache-dir", cacheDir(), "--encoding", "utf-8", "--no-colors", "--newline", "--progress",
 		"--no-playlist", "--playlist-items", "1",
 		"--windows-filenames", "-P", "home:" + dir, "-P", "temp:" + partial, "-o", "%(title).120B [%(id).40B].%(ext)s",
-		// Best resolution; at equal quality prefer formats every player opens.
-		"-S", "res,fps,vcodec:h264,acodec:aac", "--merge-output-format", "mp4/mkv",
 		"--ffmpeg-location", filepath.Dir(toolPath("ffmpeg")),
 		"--js-runtimes", "deno:" + toolPath("deno"),
 		"--progress-template", "download:CG-PROGRESS|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
@@ -366,6 +379,19 @@ func ytDlpArgs(req *Request, a Attempt, cookies, dir, partial, curl string) []st
 		"--socket-timeout", "20",
 		"-N", "16", // parts of a stream to fetch at the same time
 		"--extractor-args", "generic:impersonate",
+	}
+	if req.Audio {
+		args = append(args, "-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0", "--embed-metadata")
+	} else {
+		res := "res"
+		if req.MaxHeight > 0 {
+			res = fmt.Sprintf("res:%d", req.MaxHeight)
+		}
+		// Best resolution; at equal quality prefer formats every player opens.
+		args = append(args, "-S", res+",fps,vcodec:h264,acodec:aac", "--merge-output-format", "mp4/mkv")
+		if langs := subtitleLanguages(req.Subtitles); langs != "" {
+			args = append(args, "--embed-subs", "--sub-langs", langs)
+		}
 	}
 	filter := "!is_live"
 	if a.Duration > 0 {

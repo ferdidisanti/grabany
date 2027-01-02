@@ -53,9 +53,9 @@ func join(base, ref string) string {
 	return u.String()
 }
 
-// pickVariant chooses the best picture from a master playlist, and the sound
+// pickVariant chooses the best picture (within maxHeight, if set) from a master playlist, and the sound
 // that goes with it ("" if it is in the same stream).
-func pickVariant(list, base string) (video, audio string) {
+func pickVariant(list, base string, maxHeight float64) (video, audio string) {
 	type rank [4]float64 // height, frame rate, H.264, bits per second
 	var best rank
 	group, lines := "", strings.Split(list, "\n")
@@ -72,8 +72,14 @@ func pickVariant(list, base string) (video, audio string) {
 			}
 		}
 		var r rank
-		_, h, _ := strings.Cut(a["RESOLUTION"], "x")
+		w, h, _ := strings.Cut(a["RESOLUTION"], "x")
 		r[0], _ = strconv.ParseFloat(h, 64)
+		if width, _ := strconv.ParseFloat(w, 64); width > 0 && width < r[0] {
+			r[0] = width // a 1080p video held upright is 1080 wide
+		}
+		if maxHeight > 0 && r[0] > maxHeight {
+			r[0] = -r[0] // only if there is nothing smaller, and then the smallest
+		}
 		r[1], _ = strconv.ParseFloat(a["FRAME-RATE"], 64)
 		if strings.Contains(a["CODECS"], "avc") {
 			r[2] = 1
@@ -196,7 +202,7 @@ func (f *fetcher) saveStream(ctx context.Context, address string, duration float
 	}
 	tracks := []*track{{file: filepath.Join(dir, "picture")}}
 	if strings.Contains(list, "#EXT-X-STREAM-INF:") {
-		video, audio := pickVariant(list, base)
+		video, audio := pickVariant(list, base, f.maxHeight)
 		if video == "" {
 			return "", errUnusual
 		}

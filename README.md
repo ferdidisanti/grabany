@@ -55,7 +55,8 @@ Browsers don't let programs remove extensions, so take GrabAny off `chrome://ext
 
 ## What you get
 
-- **Videos:** the best quality available, usually MP4.
+- **Videos:** the best quality available, usually MP4. In the toolbar popup you can set a maximum, such as 1080p, to keep
+  files small, add subtitles, or save only the sound as MP3.
 - **Images:** the original file, in full size where the site offers it. On hundreds of image sites,
   gallery-dl finds the original. The picture you see is saved right away, then replaced if a better one turns up.
   To keep just the one you see, turn off **Look for the original** in the toolbar popup.

@@ -75,6 +75,7 @@ func fetchWith(ctx context.Context, req *Request, a Attempt, dir string, jar htt
 	stream := func() (string, error) {
 		f := newFetcher(transport, jar, req.UserAgent, a.Referer)
 		f.progress = progress
+		f.maxHeight = float64(req.MaxHeight)
 		return f.saveStream(ctx, a.URL, a.Duration, dir)
 	}
 	if a.Kind == "stream" || strings.Contains(a.URL, ".m3u8") {

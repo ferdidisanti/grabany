@@ -110,7 +110,7 @@ func TestSaveCancelled(t *testing.T) {
 }
 
 func TestPickVariant(t *testing.T) {
-	video, audio := pickVariant(`#EXTM3U
+	list := `#EXTM3U
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="lo",NAME="a",URI="lo.m3u8"
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="hi",NAME="fr",URI="fr.m3u8"
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="hi",NAME="en",DEFAULT=YES,URI="en.m3u8"
@@ -119,9 +119,14 @@ small.m3u8
 #EXT-X-STREAM-INF:BANDWIDTH=5000,RESOLUTION=1920x1080,CODECS="hvc1.1,mp4a.40.2",AUDIO="hi"
 hevc.m3u8
 #EXT-X-STREAM-INF:BANDWIDTH=4000,RESOLUTION=1920x1080,CODECS="avc1.64,mp4a.40.2",AUDIO="hi"
-/v/best.m3u8`, "https://h/x/master.m3u8?t=1")
-	if video != "https://h/v/best.m3u8" || audio != "https://h/x/en.m3u8" {
-		t.Error(video, audio)
+/v/best.m3u8`
+	for maxHeight, want := range map[float64]string{
+		0: "https://h/v/best.m3u8 https://h/x/en.m3u8", 1080: "https://h/v/best.m3u8 https://h/x/en.m3u8",
+		720: "https://h/x/small.m3u8 https://h/x/lo.m3u8", 144: "https://h/x/small.m3u8 https://h/x/lo.m3u8",
+	} {
+		if video, audio := pickVariant(list, "https://h/x/master.m3u8?t=1", maxHeight); video+" "+audio != want {
+			t.Error(maxHeight, video, audio)
+		}
 	}
 }
 

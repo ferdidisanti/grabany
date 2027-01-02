@@ -33,6 +33,7 @@ var failures = []struct {
 	{words(`removed|deleted|no longer available|video unavailable|does not exist|not found|\b404\b|\b410\b|terminated|has been taken down|content isn.?t available`), "Not there anymore", "SITE says this was removed or doesn't exist.", false},
 	{words(`getaddrinfo|name resolution|no such host|network is unreachable|no route to host|connection refused|failed to establish`), "Can't reach SITE", "Check your internet connection, then try again.", true},
 	{words(`timed? ?out|deadline exceeded|stalled|connection (was )?reset|unexpected eof|incompleteread|broken pipe|forcibly closed|remote end closed`), "The connection broke off", "SITE stopped answering. Try again.", true},
+	{words(`no sound in it|unable to obtain file audio codec|does not contain any stream`), "No sound in it", "This video has no sound, and GrabAny is set to save only the sound. Change that under Videos in the GrabAny popup.", false},
 	{words(`no video|no media|there.?s no|no formats|didn.?t send a (video|picture)|does not pass filter`), "Nothing to save there", "GrabAny found the page, but no video, image or GIF it can save.", false},
 	{words(`\b403\b|forbidden|blocked|access denied`), "SITE refused", "SITE doesn't let GrabAny download this. Logging in to SITE in this browser, or reloading the page, sometimes helps.", true},
 	{words(`\b5\d\d\b|internal server error|bad gateway`), "SITE has a problem", "The site itself reported an error. Try again in a few minutes.", true},

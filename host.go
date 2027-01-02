@@ -54,6 +54,10 @@ type Request struct {
 	Code      string    `json:"code"` // for "pixiv-code"
 	Path      string    `json:"path"` // for "open", "show", "undo" and "move": what was saved
 
+	MaxHeight int      `json:"maxHeight"` // of videos; 0 = the best there is
+	Audio     bool     `json:"audio"`     // only the sound of videos
+	Subtitles []string `json:"subtitles"` // languages wanted
+
 	Source  Source `json:"source"`
 	History bool   `json:"history"` // keep it in the list
 	Private bool   `json:"private"` // from a private window: never in the list
