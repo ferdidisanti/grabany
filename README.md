@@ -70,7 +70,7 @@ already has. This is exactly what happens.
 
 **Pixiv**
 
-Pixiv is the one site where gallery-dl can't use the browser's login. To save originals and albums there, click the GrabAny
+gallery-dl can't use the browser's login for Pixiv. To save originals and albums there, click the GrabAny
 icon in the toolbar and choose **Connect Pixiv**.
 
 - You log in on Pixiv's own page. Pixiv returns a one-time code, which GrabAny passes to gallery-dl to get an access token.
