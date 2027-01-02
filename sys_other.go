@@ -1,0 +1,23 @@
+//go:build !windows
+
+package main
+
+// Just enough to run the browser tests on Linux; the app itself is for Windows.
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+)
+
+func registerHost(string) error { return errors.New("only Windows is supported") }
+func unregisterHost()           {}
+func startDetached(string)      {}
+func copyText(string)           {}
+func downloadsDir() string      { return filepath.Join(homeDir(), "Downloads") }
+func hideWindow(cmd *exec.Cmd)  { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
+func killTree(p *os.Process) error {
+	return syscall.Kill(-p.Pid, syscall.SIGKILL)
+}

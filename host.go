@@ -1,0 +1,121 @@
+package main
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"sync"
+	"time"
+)
+
+// Attempt is one way of getting the clicked video.
+type Attempt struct {
+	URL string `json:"url"`
+	// Kind: "page" = any web page, "site" = page, but only if yt-dlp has
+	// dedicated support for the site, "direct" = the media file or stream itself.
+	Kind     string  `json:"kind"`
+	Referer  string  `json:"referer"`
+	Duration float64 `json:"duration"` // if set, reject videos of another length
+}
+
+type Cookie struct {
+	Domain   string `json:"domain"`
+	HostOnly bool   `json:"hostOnly"`
+	Path     string `json:"path"`
+	Secure   bool   `json:"secure"`
+	Expires  int64  `json:"expires"`
+	Name     string `json:"name"`
+	Value    string `json:"value"`
+}
+
+type Request struct {
+	Type      string    `json:"type"`
+	ID        string    `json:"id"`
+	Attempts  []Attempt `json:"attempts"`
+	Cookies   []Cookie  `json:"cookies"`
+	UserAgent string    `json:"userAgent"`
+}
+
+type Status struct {
+	ID      string   `json:"id"`
+	State   string   `json:"state"` // work, done, error
+	Title   string   `json:"title,omitempty"`
+	Text    string   `json:"text"`
+	Percent *float64 `json:"percent,omitempty"`
+}
+
+// Native messaging: each message is a 32-bit length followed by JSON.
+func readMessage(r io.Reader) (*Request, error) {
+	var n uint32
+	if err := binary.Read(r, binary.LittleEndian, &n); err != nil {
+		return nil, err
+	}
+	if n > 16<<20 {
+		return nil, errors.New("message too large")
+	}
+	buf := make([]byte, n)
+	if _, err := io.ReadFull(r, buf); err != nil {
+		return nil, err
+	}
+	req := new(Request)
+	return req, json.Unmarshal(buf, req)
+}
+
+func runHost(in io.Reader, out io.Writer) {
+	openLog()
+	cleanPartial()
+	var mu sync.Mutex
+	send := func(s Status) {
+		b, _ := json.Marshal(s)
+		mu.Lock()
+		defer mu.Unlock()
+		binary.Write(out, binary.LittleEndian, uint32(len(b)))
+		out.Write(b)
+	}
+
+	var jobsMu sync.Mutex
+	jobs := map[string]context.CancelFunc{}
+	var wg sync.WaitGroup
+	for {
+		req, err := readMessage(in)
+		if err != nil {
+			break // browser closed the connection
+		}
+		switch req.Type {
+		case "grab":
+			ctx, cancel := context.WithCancel(context.Background())
+			jobsMu.Lock()
+			jobs[req.ID] = cancel
+			jobsMu.Unlock()
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer cancel()
+				grab(ctx, req, send)
+				jobsMu.Lock()
+				delete(jobs, req.ID)
+				jobsMu.Unlock()
+			}()
+		case "cancel":
+			jobsMu.Lock()
+			if cancel := jobs[req.ID]; cancel != nil {
+				cancel()
+			}
+			jobsMu.Unlock()
+		}
+	}
+	jobsMu.Lock()
+	for _, cancel := range jobs {
+		cancel()
+	}
+	jobsMu.Unlock()
+	wg.Wait()
+
+	// Sites change constantly; keep yt-dlp current, at most once a day.
+	if st, err := os.Stat(updateStamp()); err != nil || time.Since(st.ModTime()) > 24*time.Hour {
+		startDetached("update")
+	}
+}

@@ -1,0 +1,149 @@
+const HOST = "com.clickgrab.host";
+
+// ---------- remember media each tab loads (for players that hide the URL) ----------
+let media = null; // tabId -> [{url, kind, frameId}]
+let saveTimer;
+const loadMedia = async () => (media ??= (await chrome.storage.session.get("media")).media || {});
+const saveMedia = () => {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => chrome.storage.session.set({ media }), 300);
+};
+
+function kindOf(d) {
+  const type = (d.responseHeaders?.find((h) => h.name.toLowerCase() === "content-type")?.value || "").toLowerCase();
+  const path = d.url.split(/[?#]/)[0].toLowerCase();
+  if (/mpegurl/.test(type) || path.endsWith(".m3u8")) return "stream";
+  if (/dash\+xml/.test(type) || path.endsWith(".mpd")) return "stream";
+  // Ignore stream segments: only whole files are useful.
+  if (/\.(ts|m4s|m4a|aac)$/.test(path) || /mp2t/.test(type)) return null;
+  if (d.type === "media" && type.startsWith("video/")) return "file";
+  if (/\.(mp4|webm|mov|m4v)$/.test(path)) return "file";
+  return null;
+}
+
+chrome.webRequest.onHeadersReceived.addListener(async (d) => {
+  if (d.tabId < 0) return;
+  const reset = d.type === "main_frame";
+  const kind = reset ? null : kindOf(d);
+  if ((!reset && !kind) || d.statusCode >= 400) return;
+  const all = await loadMedia();
+  if (reset) delete all[d.tabId];
+  else {
+    const list = (all[d.tabId] ||= []);
+    if (list.some((m) => m.url === d.url)) return;
+    list.push({ url: d.url, kind, frameId: d.frameId });
+    if (list.length > 40) list.shift();
+  }
+  saveMedia();
+}, { urls: ["http://*/*", "https://*/*"], types: ["main_frame", "xmlhttprequest", "media", "object", "other"] }, ["responseHeaders"]);
+
+chrome.tabs.onRemoved.addListener(async (id) => { delete (await loadMedia())[id]; saveMedia(); });
+
+// ---------- turning a click into things to try, best first ----------
+function plan(c, seen, topUrl, frameId) {
+  const out = [];
+  const add = (url, kind, extra) => {
+    if (!/^https?:/i.test(url || "") || out.some((a) => a.url === url && a.kind === kind)) return;
+    out.push({ url, kind, referer: /^https?:/.test(c.frameUrl) ? c.frameUrl : topUrl, ...extra });
+  };
+  add(c.permalink, "page");
+  add(c.link, "page");
+  add(c.iframe, "page", { referer: topUrl });
+  // Clicking a link means that link's video, not some other video on this page.
+  if (!c.hasVideo && (c.link || c.permalink)) return out;
+
+  if (c.manyVideos) add(c.direct, "direct");
+  add(c.frameUrl, "site", { referer: topUrl }); // only sites yt-dlp specifically supports
+  add(c.direct, "direct");
+  const near = [...seen.filter((m) => m.frameId === frameId), ...seen.filter((m) => m.frameId !== frameId)];
+  for (const kind of ["stream", "file"])
+    near.filter((m) => m.kind === kind).slice(0, 8).forEach((m) => add(m.url, "direct", { duration: c.duration }));
+  add(c.frameUrl, "page", { referer: topUrl });
+  if (frameId !== 0) add(topUrl, "page");
+  return out;
+}
+
+async function cookiesFor(urls, tabId) {
+  const store = (await chrome.cookies.getAllCookieStores()).find((s) => s.tabIds.includes(tabId))?.id;
+  const found = new Map();
+  for (const url of urls)
+    for (const c of await chrome.cookies.getAll({ url, ...(store && { storeId: store }) }).catch(() => []))
+      found.set(c.domain + c.path + c.name, {
+        domain: c.domain, hostOnly: c.hostOnly, path: c.path, secure: c.secure,
+        expires: Math.floor(c.expirationDate || 0), name: c.name, value: c.value,
+      });
+  return [...found.values()];
+}
+
+// ---------- talking to the Windows app ----------
+let port = null;
+const jobs = new Map(); // id -> tabId
+
+function toast(tabId, m) {
+  chrome.tabs.sendMessage(tabId, { type: "toast", ...m }, { frameId: 0 }).catch(() => {});
+}
+
+async function finish(id, m) {
+  const tabId = jobs.get(id);
+  if (tabId === undefined) return;
+  jobs.delete(id);
+  toast(tabId, m);
+  if (!jobs.size) { port?.disconnect(); port = null; }
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  const win = tab && (await chrome.windows.get(tab.windowId).catch(() => null));
+  if (!tab?.active || !win?.focused)
+    chrome.notifications.create({ type: "basic", iconUrl: "icon.png", title: m.title || "ClickGrab", message: m.text || "" });
+}
+
+function connect() {
+  if (port) return port;
+  const p = (port = chrome.runtime.connectNative(HOST));
+  p.onMessage.addListener((m) => {
+    if (!jobs.has(m.id)) return;
+    if (m.state === "done" || m.state === "error") finish(m.id, m);
+    else toast(jobs.get(m.id), m);
+  });
+  p.onDisconnect.addListener(() => {
+    const err = chrome.runtime.lastError?.message || "";
+    if (port === p) port = null;
+    const text = /not found|forbidden/i.test(err)
+      ? "The ClickGrab app isn't installed. Run ClickGrab.exe once, then try again."
+      : "The ClickGrab app stopped unexpectedly. " + err;
+    for (const id of [...jobs.keys()]) finish(id, { id, state: "error", title: "Download failed", text });
+  });
+  return p;
+}
+
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (!sender.tab) return;
+  if (msg.type === "grab") grab(msg, sender);
+  if (msg.type === "cancel" && jobs.get(msg.id) === sender.tab.id) {
+    port?.postMessage({ type: "cancel", id: msg.id });
+    jobs.delete(msg.id);
+    // Leave the port open briefly so the app can stop the download itself.
+    setTimeout(() => { if (!jobs.size) { port?.disconnect(); port = null; } }, 1500);
+  }
+});
+
+async function grab(click, sender) {
+  const id = crypto.randomUUID();
+  const tabId = sender.tab.id;
+  jobs.set(id, tabId);
+  toast(tabId, { id, state: "work", title: "Finding video…", text: "" });
+  try {
+    const seen = (await loadMedia())[tabId] || [];
+    const attempts = plan(click, seen, sender.tab.url, sender.frameId);
+    if (!attempts.length) return finish(id, { id, state: "error", title: "No video here", text: "ClickGrab couldn't find a video at that spot." });
+    const cookies = await cookiesFor(attempts.map((a) => a.url), tabId);
+    if (!jobs.has(id)) return; // cancelled meanwhile
+    connect().postMessage({ type: "grab", id, attempts, cookies, userAgent: navigator.userAgent });
+  } catch (e) {
+    finish(id, { id, state: "error", title: "Download failed", text: String(e.message || e) });
+  }
+}
+
+// Make already-open tabs work right after installing.
+chrome.runtime.onInstalled.addListener(async () => {
+  for (const t of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] }))
+    chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js"] }).catch(() => {});
+});
