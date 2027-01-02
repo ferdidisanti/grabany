@@ -1,4 +1,4 @@
-const HOST = "com.clickgrab.host";
+const HOST = "com.grabany.host";
 
 // ---------- remember media each tab loads (for players that hide the URL) ----------
 let media = null; // tabId -> [{url, kind, frameId}]
@@ -92,7 +92,7 @@ async function finish(id, m) {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   const win = tab && (await chrome.windows.get(tab.windowId).catch(() => null));
   if (!tab?.active || !win?.focused)
-    chrome.notifications.create({ type: "basic", iconUrl: "icon.png", title: m.title || "ClickGrab", message: m.text || "" });
+    chrome.notifications.create({ type: "basic", iconUrl: "icon.png", title: m.title || "GrabAny", message: m.text || "" });
 }
 
 function connect() {
@@ -107,8 +107,8 @@ function connect() {
     const err = chrome.runtime.lastError?.message || "";
     if (port === p) port = null;
     const text = /not found|forbidden/i.test(err)
-      ? "The ClickGrab app isn't installed. Run ClickGrab.exe once, then try again."
-      : "The ClickGrab app stopped unexpectedly. " + err;
+      ? "The GrabAny app isn't installed. Run GrabAny.exe once, then try again."
+      : "The GrabAny app stopped unexpectedly. " + err;
     for (const id of [...jobs.keys()]) finish(id, { id, state: "error", title: "Download failed", text });
   });
   return p;
@@ -133,7 +133,7 @@ async function grab(click, sender) {
   try {
     const seen = (await loadMedia())[tabId] || [];
     const attempts = plan(click, seen, sender.tab.url, sender.frameId);
-    if (!attempts.length) return finish(id, { id, state: "error", title: "No video here", text: "ClickGrab couldn't find a video at that spot." });
+    if (!attempts.length) return finish(id, { id, state: "error", title: "No video here", text: "GrabAny couldn't find a video at that spot." });
     const cookies = await cookiesFor(attempts.map((a) => a.url), tabId);
     if (!jobs.has(id)) return; // cancelled meanwhile
     connect().postMessage({ type: "grab", id, attempts, cookies, userAgent: navigator.userAgent });

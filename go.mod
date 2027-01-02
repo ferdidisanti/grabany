@@ -1,4 +1,4 @@
-module clickgrab
+module grabany
 
 go 1.27.5
 

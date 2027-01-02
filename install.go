@@ -38,7 +38,7 @@ var tools = []tool{
 }
 
 func install() error {
-	fmt.Print("ClickGrab setup\n===============\n\n")
+	fmt.Print("GrabAny setup\n===============\n\n")
 	home := homeDir()
 	if err := os.MkdirAll(filepath.Join(home, "tools"), 0o755); err != nil {
 		return err
@@ -60,7 +60,7 @@ func install() error {
 
 	manifest := filepath.Join(home, "host.json")
 	b, _ := json.MarshalIndent(map[string]any{
-		"name": hostName, "description": "ClickGrab", "path": exe, "type": "stdio",
+		"name": hostName, "description": "GrabAny", "path": exe, "type": "stdio",
 		"allowed_origins": []string{"chrome-extension://" + extensionID + "/"},
 	}, "", "  ")
 	if err := os.WriteFile(manifest, b, 0o644); err != nil {
@@ -89,12 +89,12 @@ func uninstall() error {
 	unregisterHost()
 	home := homeDir()
 	var errs []error
-	for _, n := range []string{"tools", "partial", "extension", "host.json", "log.txt", "ClickGrab.exe.old"} {
+	for _, n := range []string{"tools", "partial", "extension", "host.json", "log.txt", "GrabAny.exe.old"} {
 		errs = append(errs, os.RemoveAll(filepath.Join(home, n)))
 	}
-	fmt.Println("ClickGrab is uninstalled. Left for you to do:")
+	fmt.Println("GrabAny is uninstalled. Left for you to do:")
 	fmt.Println("  - remove the extension on your browser's extensions page")
-	if os.Remove(filepath.Join(home, "ClickGrab.exe")) != nil { // a running exe can't delete itself
+	if os.Remove(filepath.Join(home, "GrabAny.exe")) != nil { // a running exe can't delete itself
 		fmt.Println("  - after closing this window, delete the folder " + home)
 	}
 	return errors.Join(errs...)
@@ -105,7 +105,7 @@ func copySelf(home string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dst := filepath.Join(home, "ClickGrab.exe")
+	dst := filepath.Join(home, "GrabAny.exe")
 	if a, e1 := os.Stat(src); e1 == nil {
 		if b, e2 := os.Stat(dst); e2 == nil && os.SameFile(a, b) {
 			return dst, nil
