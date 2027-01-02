@@ -275,7 +275,7 @@ func saveAlbum(ctx context.Context, req *Request, a Attempt, cookies, tmp string
 		return
 	}
 	status("work", "Saving album…", "Looking for pictures…")
-	reason := ""
+	reason, blame := "", ""
 	for _, post := range a.URLs {
 		post = photoTail.ReplaceAllString(post, "") // the post, not one picture in it
 		if !gallerySite(ctx, post) {
@@ -318,11 +318,15 @@ func saveAlbum(ctx context.Context, req *Request, a Attempt, cookies, tmp string
 			}
 		}
 		if reason == "" { // the clicked post comes first, so its reason counts most
-			reason = postReason
+			reason, blame = postReason, post
 		}
 	}
 	if reason == "" {
 		reason = "No album was found here, or this site's albums aren't supported."
+	}
+	if blame != "" && reason != needsPixiv {
+		send(failed(req.ID, explain(reason, blame)))
+		return
 	}
 	status("error", "Album not saved", reason)
 }
@@ -356,6 +360,8 @@ func runAlbum(ctx context.Context, post, dir, cookies, tmp string, progress func
 	return saved, had, errText
 }
 
+const needsPixiv = "Pixiv needs its own login. Click the GrabAny icon in the browser toolbar, then Connect Pixiv."
+
 var galleryErrPrefix = regexp.MustCompile(`^\[[^\]]*\]\[error\]\s*`)
 
 func galleryError(stderr string) string {
@@ -366,15 +372,7 @@ func galleryError(stderr string) string {
 		}
 	}
 	if strings.Contains(stderr, "oauth:pixiv") || strings.Contains(stderr, "Invalid refresh token") {
-		return "Pixiv needs its own login. Click the GrabAny icon in the browser toolbar, then Connect Pixiv."
-	}
-	for _, word := range []string{"AuthRequired", "AuthenticationError", "LoginError", "login", "'401", "'403"} {
-		if strings.Contains(out, word) {
-			return "The site wants a login that GrabAny can't provide. Log in to it in this browser and try again."
-		}
-	}
-	if r := []rune(out); len(r) > 220 {
-		out = string(r[:220]) + "…"
+		return needsPixiv
 	}
 	return out
 }
