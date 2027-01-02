@@ -11,18 +11,22 @@
 
   // ---------- hotkey ----------
   let swallowUntil = 0;
-  const matches = (e) =>
-    e.isTrusted && e.button === hotkey.button &&
-    e.ctrlKey === hotkey.ctrl && e.altKey === hotkey.alt && e.shiftKey === hotkey.shift;
+  // "one" for the hotkey, "album" for the hotkey with Shift added (or left out, if it has Shift).
+  const wanted = (e) => {
+    if (!e.isTrusted || e.button !== hotkey.button || e.ctrlKey !== hotkey.ctrl || e.altKey !== hotkey.alt) return null;
+    if (e.shiftKey === hotkey.shift) return "one";
+    return hotkey.ctrl || hotkey.alt ? "album" : null; // never on a plain click
+  };
   const kill = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
 
   function onDown(e) {
-    if (!chrome.runtime?.id || !matches(e)) return; // no id: extension was reloaded
+    const want = chrome.runtime?.id && wanted(e);
+    if (!want) return; // no id: extension was reloaded
     kill(e);
     // Cancelling pointerdown normally prevents mousedown; if both arrive, act once.
     if (e.type === "mousedown" && Date.now() < swallowUntil) return;
     swallowUntil = Date.now() + 1500;
-    const found = inspect(e);
+    const found = inspect(e, want === "album");
     inlineBlobs(found.image).then(() => chrome.runtime.sendMessage({ type: "grab", ...found })).catch(() => {});
   }
   for (const t of ["pointerdown", "mousedown"]) window.addEventListener(t, onDown, true);
@@ -59,7 +63,7 @@
     return out;
   }
 
-  function inspect(e) {
+  function inspect(e, album) {
     const { clientX: x, clientY: y } = e;
     const stack = stackAt(x, y);
     const target = stack[0] || e.target;
@@ -91,6 +95,10 @@
     const src = video && [video.currentSrc, video.src, ...[...video.querySelectorAll("source")].map((s) => s.src)]
       .find((u) => u && http(u));
     const frame = stack.find((el) => el.localName === "iframe" && http(el.src));
+    if (album) {
+      const post = permalink(video || picture?.el || target, link, !!video);
+      return { album: [...new Set([post, link, location.href].filter((u) => u && http(u)))], frameUrl: location.href };
+    }
     const image = video ? null : describeImage(picture, link, stack);
     return {
       image,
@@ -166,6 +174,13 @@
       name: el.alt || document.title,
       looksVideo: !toFile && !known && (play || !!time || worded),
       tryLink: !!link && !toFile && !known,
+      // Without a full-size address of our own, the app may find the original in the post.
+      gallery: toFile || known || siteOf(location.hostname) || shown.flatMap(originals).length ? null : {
+        urls: [...new Set([link, location.href].filter((u) => u && http(u)))],
+        src: http(src) && !src.startsWith("data:") ? src : "",
+        ratio: el.naturalWidth && el.naturalHeight ? el.naturalWidth / el.naturalHeight : box.width / box.height,
+        link: link || "",
+      },
     };
   }
 
