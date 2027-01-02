@@ -1,6 +1,7 @@
 # GrabAny
 
 Hold **Ctrl + Alt** and **right-click** a video, image or GIF in your browser. It downloads to your Downloads folder.
+Or **drag** it: a panel opens where you can drop it on the folder you want.
 
 ## Install (Windows 11; Chrome, Edge, Brave or another Chromium browser)
 
@@ -42,6 +43,15 @@ Browsers don't let programs remove extensions, so take GrabAny off `chrome://ext
 
 Closing the browser stops downloads in progress. Only download what you have the right to.
 
+## Dragging
+
+Start dragging a picture or video and a panel opens beside the mouse. The big area is your default folder and
+your other folders are next to it. Drop on **Create or select folder** to pick a new one, which is then
+remembered. Dropping anywhere else saves nothing.
+
+- To drag a video, start on the picture, not on the player's buttons or time bar.
+- Some sites use dragging for something else, or block it. Use the hotkey there.
+
 ## Your logins and cookies
 
 Some posts can only be seen when you're logged in. GrabAny can download those by borrowing the login your browser
@@ -49,10 +59,10 @@ already has. This is exactly what happens.
 
 **What is read**
 
-- On each GrabAny click, and only then, the extension reads your browser's cookies for the addresses involved: the
+- On each GrabAny click or drop, and only then, the extension reads your browser's cookies for the addresses involved: the
   page, the link you clicked, and the video or image files. Login cookies are included. Whoever holds these can act as you on that
   site, so they are as sensitive as a password.
-- It hands them to `GrabAny.exe` on your PC on **every** click, even if they turn out not to be needed.
+- It hands them to `GrabAny.exe` on your PC every time, even if they turn out not to be needed.
 - GrabAny doesn't read or ask for your passwords.
 
 **What they are used for**
@@ -84,6 +94,7 @@ icon in the toolbar and choose **Connect Pixiv**.
 
 - `%LOCALAPPDATA%\GrabAny\log.txt` lists the addresses of downloads that failed, including from incognito windows if you
   allowed GrabAny there. It holds no cookies or tokens. Look through it before sharing it.
+- The browser stores the folders you chose, and your settings, which it may sync to your browser account. Folders are not synced.
 - The extension remembers the addresses of videos each tab loads, until the tab or the browser is closed.
 - gallery-dl may keep temporary access tokens for some other sites in the same file as Pixiv's.
 - Setup downloads the tools from GitHub, and yt-dlp and gallery-dl check GitHub for updates at most once a day.

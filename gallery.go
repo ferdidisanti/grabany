@@ -117,7 +117,7 @@ type galleryItem struct {
 
 // saveOriginal finds the clicked picture in the post it belongs to and saves
 // the original. It returns "" if it can't be sure which picture was meant.
-func saveOriginal(ctx context.Context, a Attempt, cookies, tmp string) string {
+func saveOriginal(ctx context.Context, dir string, a Attempt, cookies, tmp string) string {
 	for _, post := range a.URLs {
 		if !gallerySite(ctx, post) {
 			continue
@@ -125,7 +125,7 @@ func saveOriginal(ctx context.Context, a Attempt, cookies, tmp string) string {
 		for _, c := range []string{"", cookies} {
 			items, err := listGallery(ctx, post, c, tmp)
 			if n := pickItem(items, a.Src, a.Ratio, post == a.Link); n > 0 {
-				if path, err := fetchItem(ctx, post, n, c, tmp); err == nil {
+				if path, err := fetchItem(ctx, dir, post, n, c, tmp); err == nil {
 					return path
 				} else {
 					log.Printf("gallery-dl %s: %v", post, err)
@@ -226,7 +226,7 @@ func animations() []string {
 	return []string{"--ugoira", "mp4", "-o", "ugoira=true", "-O", "ffmpeg-location=" + toolPath("ffmpeg")}
 }
 
-func fetchItem(ctx context.Context, post string, n int, cookies, tmp string) (string, error) {
+func fetchItem(ctx context.Context, saveTo, post string, n int, cookies, tmp string) (string, error) {
 	dir, err := os.MkdirTemp(tmp, "original-")
 	if err != nil {
 		return "", err
@@ -241,7 +241,7 @@ func fetchItem(ctx context.Context, post string, n int, cookies, tmp string) (st
 		return "", err
 	}
 	ext := filepath.Ext(files[0].Name())
-	return storeImage(data, strings.TrimSuffix(files[0].Name(), ext), ext)
+	return storeImage(saveTo, data, strings.TrimSuffix(files[0].Name(), ext), ext)
 }
 
 // ---------- a whole album ----------
@@ -262,7 +262,7 @@ func saveAlbum(ctx context.Context, req *Request, a Attempt, cookies, tmp string
 			continue
 		}
 		name := albumName(post)
-		dir := filepath.Join(downloadsDir(), name)
+		dir := filepath.Join(saveDir(req), name)
 		postReason := ""
 		for _, c := range []string{"", cookies} {
 			saved, had, errText := runAlbum(ctx, post, dir, c, tmp, func(n int) {
@@ -272,9 +272,9 @@ func saveAlbum(ctx context.Context, req *Request, a Attempt, cookies, tmp string
 				return
 			}
 			if saved+had > 0 {
-				text := fmt.Sprintf("%d files in Downloads\\%s", saved+had, name)
+				text := fmt.Sprintf("%d files in %s", saved+had, filepath.Join(dirName(req), name))
 				if saved+had == 1 {
-					text = "1 file in Downloads\\" + name
+					text = "1 file in " + filepath.Join(dirName(req), name)
 				}
 				title := "Album saved"
 				switch {

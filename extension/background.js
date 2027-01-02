@@ -87,6 +87,34 @@ async function cookiesFor(urls, tabId) {
   return [...found.values()];
 }
 
+// ---------- folders ----------
+// "" stands for Downloads. home = the default folder, folders = the others to choose from.
+const folderSettings = () => chrome.storage.local.get({ home: "", folders: [] });
+
+// Sends one message over a connection of its own and resolves with the first answer.
+function askApp(message) {
+  return new Promise((resolve) => {
+    const port = chrome.runtime.connectNative(HOST);
+    port.onMessage.addListener((m) => { port.disconnect(); resolve(m); });
+    port.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError;
+      resolve({ state: "error", title: "No answer", text: "The GrabAny app didn't answer. Run GrabAny.exe again." });
+    });
+    port.postMessage(message);
+  });
+}
+
+// Opens Windows' folder window and remembers the choice. Resolves with the path, "" if cancelled.
+let picking = null; // one window at a time
+function pickFolder() {
+  return (picking ??= askApp({ type: "pick-folder", id: "folder" }).then(async (m) => {
+    if (m.state === "error") throw new Error(m.text);
+    const { folders } = await folderSettings();
+    if (m.text && !folders.includes(m.text)) await chrome.storage.local.set({ folders: [...folders, m.text] });
+    return m.text;
+  }).finally(() => (picking = null)));
+}
+
 // ---------- talking to the Windows app ----------
 let port = null;
 const jobs = new Map(); // id -> tabId
@@ -129,6 +157,9 @@ function connect() {
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!sender.tab) return;
   if (msg.type === "grab") grab(msg, sender);
+  // Dragging can start in one frame and end in another (see drag.js).
+  if (msg.type === "drag-relay")
+    chrome.tabs.sendMessage(sender.tab.id, msg.message, msg.top ? { frameId: 0 } : {}).catch(() => {});
   if (msg.type === "cancel" && jobs.get(msg.id) === sender.tab.id) {
     port?.postMessage({ type: "cancel", id: msg.id });
     jobs.delete(msg.id);
@@ -141,14 +172,23 @@ async function grab(click, sender) {
   const id = crypto.randomUUID();
   const tabId = sender.tab.id;
   jobs.set(id, tabId);
-  toast(tabId, { id, state: "work", title: "Working on it…", text: "" });
+  toast(tabId, { id, state: "work", title: click.pick ? "Choose a folder…" : "Working on it…", text: "" });
   try {
+    const { home, folders } = await folderSettings();
+    // Only folders you chose yourself; anything else goes to the default one.
+    let dir = ["", ...folders].includes(click.folder) ? click.folder : home;
+    if (click.pick) {
+      dir = await pickFolder();
+      if (!jobs.has(id)) return;
+      if (!dir) return finish(id, { id, state: "error", title: "Not saved", text: "No folder was chosen." });
+      toast(tabId, { id, state: "work", title: "Working on it…", text: "" });
+    }
     const seen = (await loadMedia())[tabId] || [];
     const attempts = plan(click, seen, sender.tab.url, sender.frameId);
     if (!attempts.length) return finish(id, { id, state: "error", title: "Nothing here", text: "GrabAny couldn't find a video, image or GIF at that spot." });
     const cookies = await cookiesFor(attempts.flatMap((a) => a.urls || a.url).filter((u) => /^https?:/i.test(u)), tabId);
     if (!jobs.has(id)) return; // cancelled meanwhile
-    connect().postMessage({ type: "grab", id, attempts, cookies, userAgent: navigator.userAgent });
+    connect().postMessage({ type: "grab", id, dir, attempts, cookies, userAgent: navigator.userAgent });
   } catch (e) {
     finish(id, { id, state: "error", title: "Download failed", text: String(e.message || e) });
   }
@@ -213,5 +253,5 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 // Make already-open tabs work right after installing.
 chrome.runtime.onInstalled.addListener(async () => {
   for (const t of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] }))
-    chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js"] }).catch(() => {});
+    chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js", "drag.js"] }).catch(() => {});
 });

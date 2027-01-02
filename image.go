@@ -28,7 +28,7 @@ func saveImage(ctx context.Context, req *Request, a Attempt) (string, error) {
 		if err == nil {
 			ext := mediaExt(data)
 			if ext != "" {
-				return storeImage(data, imageName(u, a.Name), ext)
+				return storeImage(saveDir(req), data, imageName(u, a.Name), ext)
 			}
 			err = errors.New("the site didn't send a picture")
 		}
@@ -170,13 +170,13 @@ func imageName(u, fallback string) string {
 	return "image"
 }
 
-func storeImage(data []byte, name, ext string) (string, error) {
+func storeImage(dir string, data []byte, name, ext string) (string, error) {
 	for i := 1; ; i++ {
 		file := name + ext
 		if i > 1 {
 			file = fmt.Sprintf("%s (%d)%s", name, i, ext)
 		}
-		dst := filepath.Join(downloadsDir(), file)
+		dst := filepath.Join(dir, file)
 		f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if errors.Is(err, os.ErrExist) && i < 1000 {
 			continue // never overwrite

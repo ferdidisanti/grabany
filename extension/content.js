@@ -63,6 +63,7 @@
     return out;
   }
 
+  let picked = null; // the element inspect() settled on
   function inspect(e, album) {
     const { clientX: x, clientY: y } = e;
     const stack = stackAt(x, y);
@@ -82,6 +83,8 @@
     const picture = pictureAt(stack, media.filter((el) => el.localName === "img" && !stack.includes(el) &&
       under(el) && el.checkVisibility() && getComputedStyle(el).pointerEvents === "none"));
     if (video && picture && coversVideo(picture.el, video, stack)) video = null;
+
+    picked = video || picture?.el || null;
 
     // A link at the pointer (thumbnail, hover preview): what it opens is what was meant.
     let link = null;
@@ -269,6 +272,9 @@
     }
     return here;
   }
+
+  // For drag.js, which runs in the same frame.
+  globalThis.grabany = { inspect, picked: () => picked, inlineBlobs, stackAt, pictureAt, parentOf };
 
   // ---------- progress toast (top frame only) ----------
   if (window !== window.top) return;

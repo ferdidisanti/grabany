@@ -76,7 +76,12 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		return
 	}
 
-	// Unfinished files stay out of the Downloads folder.
+	if err := checkDir(req); err != nil {
+		fail(err.Error())
+		return
+	}
+
+	// Unfinished files stay out of the folder they are meant for.
 	partial, err := os.MkdirTemp(partialDir(), "job-")
 	if err != nil {
 		fail("Can't create a temporary folder: " + err.Error())
@@ -91,7 +96,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 	reason := ""
 	done := func(path string) {
 		full := 100.0
-		send(Status{ID: req.ID, State: "done", Title: "Saved to Downloads", Text: filepath.Base(path), Percent: &full})
+		send(Status{ID: req.ID, State: "done", Title: "Saved to " + dirName(req), Text: filepath.Base(path), Percent: &full})
 	}
 	for _, a := range req.Attempts {
 		if a.Kind == "album" {
@@ -100,7 +105,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		}
 		if a.Kind == "gallery" {
 			send(Status{ID: req.ID, State: "work", Title: "Looking for the original…"})
-			path := saveOriginal(ctx, a, cookieFile, partial)
+			path := saveOriginal(ctx, saveDir(req), a, cookieFile, partial)
 			if ctx.Err() != nil {
 				return
 			}
@@ -203,7 +208,7 @@ func ytDlpArgs(req *Request, a Attempt, cookies, dir, partial string) []string {
 
 // runYtDlp returns the saved file, or the reason there is none.
 func runYtDlp(ctx context.Context, req *Request, a Attempt, cookies, partial string, send func(Status)) (path, errText string) {
-	cmd := exec.CommandContext(ctx, toolPath("yt-dlp"), ytDlpArgs(req, a, cookies, downloadsDir(), partial)...)
+	cmd := exec.CommandContext(ctx, toolPath("yt-dlp"), ytDlpArgs(req, a, cookies, saveDir(req), partial)...)
 	hideWindow(cmd)
 	cmd.Cancel = func() error { return killTree(cmd.Process) }
 	cmd.Env = toolEnv(partial)

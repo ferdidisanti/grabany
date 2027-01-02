@@ -49,12 +49,13 @@ type Request struct {
 	Attempts  []Attempt `json:"attempts"`
 	Cookies   []Cookie  `json:"cookies"`
 	UserAgent string    `json:"userAgent"`
+	Dir       string    `json:"dir"`  // where to save; "" = Downloads
 	Code      string    `json:"code"` // for "pixiv-code"
 }
 
 type Status struct {
 	ID      string   `json:"id"`
-	State   string   `json:"state"` // work, done, error; for Pixiv: open, connected, disconnected, error
+	State   string   `json:"state"` // work, done, error; for Pixiv: open, connected, disconnected, error; "folder" with the path in Text
 	Title   string   `json:"title,omitempty"`
 	Text    string   `json:"text"`
 	Percent *float64 `json:"percent,omitempty"`
@@ -101,6 +102,15 @@ func runHost(in io.Reader, out io.Writer) {
 		switch req.Type {
 		case "pixiv-status":
 			send(Status{ID: req.ID, State: pixivState()})
+		case "pick-folder":
+			go func() { // not waited for: closing the browser closes the window too
+				path, err := pickFolder()
+				if err != nil {
+					send(Status{ID: req.ID, State: "error", Title: "No folder chosen", Text: err.Error()})
+					return
+				}
+				send(Status{ID: req.ID, State: "folder", Text: path})
+			}()
 		case "pixiv-code":
 			select {
 			case pixivCodes <- req.Code:
