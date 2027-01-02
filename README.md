@@ -17,7 +17,8 @@ To change the hotkey, click the GrabAny icon in the browser toolbar.
 
 - **Videos:** the best quality available, usually MP4.
 - **Images:** the original file, in full size where the site offers it.
-- **GIFs:** saved as MP4 video, which is smaller and sharper.
+- **GIFs:** a real GIF is saved as `.gif`. Many sites (X, Reddit) show "GIFs" that are really short videos;
+  those are saved as MP4.
 - **Video thumbnails:** the video, not the thumbnail picture.
 
 ## What it can't download

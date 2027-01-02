@@ -85,7 +85,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 	for _, a := range req.Attempts {
 		if a.Kind == "image" {
 			send(Status{ID: req.ID, State: "work", Title: "Saving image…"})
-			path, err := saveImage(ctx, req, a, partial)
+			path, err := saveImage(ctx, req, a)
 			if ctx.Err() != nil {
 				return
 			}

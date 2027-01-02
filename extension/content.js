@@ -180,7 +180,7 @@
     else if (h === "i.pinimg.com") out.push(u.replace(/\.com\/[^/]+\//, ".com/originals/"));
     else if (/\.(googleusercontent|ggpht)\.com$/.test(h)) out.push(u.replace(/=[swh]\d[\w-]*$/, "=s0"));
     else if (h === "upload.wikimedia.org") out.push(u.replace(/\/thumb(\/.+)\/[^/]+$/, "$1"));
-    else if (/^(media\d*|i)\.giphy\.com$/.test(h)) out.push(u.replace(/\/[^/]+\.(gif|webp)(\?.*)?$/, "/giphy.mp4"));
+    else if (/^(media\d*|i)\.giphy\.com$/.test(h)) out.push(u.replace(/\/[^/]+\.(gif|webp)(\?.*)?$/, "/giphy.gif"));
     else if (/\/wp-content\/uploads\//.test(p.pathname)) out.push(u.replace(/-\d+x\d+(?=\.\w+$)/, ""));
     return out.filter((o) => o !== u);
   }
