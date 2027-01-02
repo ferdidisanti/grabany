@@ -3,6 +3,14 @@
 Hold **Ctrl + Alt** and **right-click** a video, image or GIF in your browser. It downloads to your Downloads folder.
 Or **drag** it: a panel opens where you can drop it on the folder you want.
 
+![A picture is saved with the hotkey, then another one by dragging it to a folder](docs/demo.gif)
+
+**Your privacy, in short**
+
+- No account, no tracking, no GrabAny server. Downloads go straight from the site to your PC.
+- It tries without your logins. It only borrows one if a download fails without it, and you can switch that off.
+- It is free, and all the code is here. [The details](#your-logins-and-cookies)
+
 ## Install (Windows 11; Chrome, Edge, Brave or another Chromium browser)
 
 1. Download the zip from [Releases](https://github.com/ferdidisanti/grabany/releases). Right-click it, choose **Extract All**,
@@ -11,6 +19,11 @@ Or **drag** it: a panel opens where you can drop it on the folder you want.
    code-signed: choose **More info > Run anyway**. It downloads yt-dlp, gallery-dl, Deno and FFmpeg (about 300 MB).
 3. Open `chrome://extensions` and turn on **Developer mode**.
 4. Click **Load unpacked** and choose the `extension` folder inside your `GrabAny` folder.
+5. Refresh the pages you have open. To keep the GrabAny icon in sight, click the puzzle piece in the toolbar and then the pin.
+
+![Developer mode is at the top right, Load unpacked at the top left](docs/install.png)
+
+"Developer mode" only lets the browser use extensions that don't come from its store. Nothing else changes.
 
 Everything is in that one folder:
 
@@ -52,6 +65,21 @@ Browsers don't let programs remove extensions, so take GrabAny off `chrome://ext
   those are saved as MP4.
 - **Video thumbnails:** the video, not the thumbnail picture.
 - **Right after saving:** buttons to open the file, show it in its folder, or undo (it goes to the Recycle Bin).
+
+## Does it work on…?
+
+GrabAny uses yt-dlp and gallery-dl, which together support well over a thousand sites, and it can save most plain videos
+and pictures on any other page. Sites change all the time, so nothing is guaranteed.
+
+These were tried for real in January 2027, with one public video each and without logging in:
+
+| | |
+|---|---|
+| **Worked** | YouTube, TikTok, Instagram, Facebook, X, Bluesky, Pinterest, Twitch clips, Dailymotion, Streamable, Imgur, 9GAG, TED, BBC, Internet Archive |
+| **Asked for a login** | Reddit, Vimeo (log in to them in your browser first) |
+| **Refused** | Tumblr |
+
+The test ran on a server, which sites trust less than a home connection, so you may have more luck than it did.
 
 ## What it can't download
 
