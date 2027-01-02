@@ -205,3 +205,31 @@ func TestCookiesStayHome(t *testing.T) {
 		}
 	}
 }
+
+// Real sites use HTTPS and prefer HTTP/2, which must not get in the way.
+func TestSaveOverHTTPS(t *testing.T) {
+	want := make([]byte, 5<<20)
+	rand.New(rand.NewSource(2)).Read(want)
+	var conns atomic.Int64
+	s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor != 1 {
+			t.Error("used", r.Proto)
+		}
+		conns.Add(1)
+		http.ServeContent(w, r, "x.mp4", time.Unix(1, 0), bytes.NewReader(want))
+	}))
+	s.EnableHTTP2 = true
+	s.StartTLS()
+	defer s.Close()
+	pool := s.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+	tr := separate.Clone()
+	tr.TLSClientConfig.RootCAs = pool
+	http.Get("http://127.0.0.1:1") // the default transport being in use must not matter
+	path := filepath.Join(t.TempDir(), "f")
+	file, _ := os.Create(path)
+	err := newFetcher(tr, nil, "", "").save(context.Background(), s.URL, file)
+	file.Close()
+	if got, _ := os.ReadFile(path); err != nil || !bytes.Equal(got, want) || conns.Load() < 3 {
+		t.Error(err, len(got), conns.Load())
+	}
+}
