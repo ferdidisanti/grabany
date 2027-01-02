@@ -56,7 +56,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		send(Status{ID: req.ID, State: "error", Title: "Download failed", Text: text})
 	}
 	if _, err := os.Stat(toolPath("yt-dlp")); err != nil {
-		fail("The download tools are missing. Run ClickGrab.exe again.")
+		fail("The download tools are missing. Run GrabAny.exe again.")
 		return
 	}
 
@@ -234,7 +234,7 @@ func writeCookies(cookies []Cookie) (string, error) {
 	if len(cookies) == 0 {
 		return "", nil
 	}
-	f, err := os.CreateTemp("", "clickgrab-*.txt") // readable only by this user
+	f, err := os.CreateTemp("", "grabany-*.txt") // readable only by this user
 	if err != nil {
 		return "", err
 	}

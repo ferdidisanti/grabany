@@ -1,4 +1,4 @@
-// ClickGrab: downloads the video you Ctrl+Alt+right-click in your browser.
+// GrabAny: downloads the video you Ctrl+Alt+right-click in your browser.
 //
 // The same program is used three ways:
 //   - double-clicked: installs itself (see install.go)
@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	hostName    = "com.clickgrab.host"
+	hostName    = "com.grabany.host"
 	extensionID = "bepkcfdapdmhfhnabcofhgkgmcmplhlg" // fixed by "key" in extension/manifest.json
 )
 
@@ -38,7 +38,7 @@ func main() {
 	case arg == "" || arg == "install":
 		finish(install())
 	default:
-		fmt.Println("Usage: ClickGrab [install|uninstall]")
+		fmt.Println("Usage: GrabAny [install|uninstall]")
 	}
 }
 
@@ -55,14 +55,14 @@ func finish(err error) {
 
 // homeDir is where the app, extension and tools live.
 func homeDir() string {
-	if d := os.Getenv("CLICKGRAB_HOME"); d != "" {
+	if d := os.Getenv("GRABANY_HOME"); d != "" {
 		return d
 	}
 	d, err := os.UserCacheDir() // %LOCALAPPDATA% on Windows
 	if err != nil {
 		d = os.TempDir()
 	}
-	return filepath.Join(d, "ClickGrab")
+	return filepath.Join(d, "GrabAny")
 }
 
 func toolPath(name string) string {
