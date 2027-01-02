@@ -21,6 +21,9 @@ func stopProcesses(string)      {}
 func registerApp(home, exe, version string) error { return nil }
 func deleteAfterExit(string) error                { return nil }
 
+// The tests choose the folder.
+func pickFolder() (string, error) { return os.Getenv("GRABANY_PICK"), nil }
+
 func copyText(string)          {}
 func downloadsDir() string     { return filepath.Join(homeDir(), "Downloads") }
 func hideWindow(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
