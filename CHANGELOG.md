@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+**New**
+- Albums: add Shift to the hotkey (Ctrl+Alt+Shift+right-click) to save every picture in a post, up to 200, into its own folder in Downloads.
+- Original-size pictures on many more image sites, using gallery-dl.
+- Pixiv: click the GrabAny icon and choose Connect Pixiv.
+- Faster streams: eight parts are downloaded at the same time.
+- An uninstaller that removes GrabAny and everything it downloaded to work.
+- The README explains exactly how logins and cookies are used.
+
+**Updating:** unzip, run `GrabAny.exe`, then press the reload button on GrabAny in your browser's extensions page.
+
 ## 0.3.0
 
 GrabAny now comes with an uninstaller.
