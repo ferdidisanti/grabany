@@ -20,7 +20,7 @@ document.addEventListener("change", () => {
   $("note").textContent = "Saved.";
 });
 
-// Pixiv is the one site that needs a login of its own.
+// Pixiv needs a login of its own.
 function showPixiv(m) {
   const on = m?.state === "connected", off = m?.state === "disconnected";
   $("pixiv-state").textContent = on ? "Connected. The access token is stored on this PC."
