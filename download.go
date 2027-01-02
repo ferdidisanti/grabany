@@ -2,7 +2,9 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -106,15 +108,20 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 	before := filesIn(saveDir(req))
 	reason, blame := "", ""
 	var shown *savedPicture
+	var found Source // what yt-dlp says about it
+	recorded := false
 	done := func(path string) {
 		if shown != nil {
 			path = shown.replaceWith(path)
 		}
+		recorded = true
 		full := 100.0
 		s := Status{ID: req.ID, State: "done", Title: "Saved to " + dirName(req), Text: filepath.Base(path), Percent: &full,
 			Path: path, Actions: fileButtons}
 		if before[filepath.Base(path)] && filepath.Dir(path) == saveDir(req) { // yt-dlp doesn't download again what is there
 			s.Title, s.Actions = "You already have this in "+dirName(req), []string{"open", "show"}
+		} else {
+			record(req, path, 0, found)
 		}
 		send(s)
 	}
@@ -129,6 +136,12 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 			send(Status{ID: req.ID, State: "work", Title: title, Text: progressText(pct, rate, left), Percent: &pct})
 		}
 	}
+
+	defer func() {
+		if shown != nil && !recorded { // cancelled while looking for the original
+			record(req, shown.path, 0, Source{})
+		}
+	}()
 
 	attempts := req.Attempts
 	// A picture is saved as shown right away; looking for something better comes after.
@@ -235,7 +248,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 					break
 				}
 			}
-			path, errText := runYtDlp(ctx, req, a, cookies, partial, curlPath(), func(s Status) {
+			path, errText := runYtDlp(ctx, req, a, cookies, partial, curlPath(), &found, func(s Status) {
 				if early != nil && a.Kind == "site" {
 					early.cancel() // yt-dlp knows the site, and finds the best version
 				}
@@ -243,7 +256,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 			})
 			if strings.Contains(errText, "curl exited") && ctx.Err() == nil {
 				log.Printf("%s %s: fast download failed", a.Kind, a.URL)
-				path, errText = runYtDlp(ctx, req, a, cookies, partial, "", send)
+				path, errText = runYtDlp(ctx, req, a, cookies, partial, "", &found, send)
 			}
 			if ctx.Err() != nil {
 				return
@@ -338,6 +351,7 @@ func ytDlpArgs(req *Request, a Attempt, cookies, dir, partial, curl string) []st
 		"--js-runtimes", "deno:" + toolPath("deno"),
 		"--progress-template", "download:CG-PROGRESS|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
 		"--print", "before_dl:CG-TITLE|%(title)s",
+		"--print", "before_dl:CG-INFO|%(.{webpage_url,title,uploader,channel})j",
 		"--print", "after_move:CG-DONE|%(filepath)s",
 		"--socket-timeout", "20",
 		"-N", "16", // parts of a stream to fetch at the same time
@@ -371,7 +385,7 @@ func ytDlpArgs(req *Request, a Attempt, cookies, dir, partial, curl string) []st
 }
 
 // runYtDlp returns the saved file, or the reason there is none.
-func runYtDlp(ctx context.Context, req *Request, a Attempt, cookies, partial, curl string, send func(Status)) (path, errText string) {
+func runYtDlp(ctx context.Context, req *Request, a Attempt, cookies, partial, curl string, found *Source, send func(Status)) (path, errText string) {
 	w, err := takeYtDlp()
 	if err != nil {
 		return "", err.Error()
@@ -395,6 +409,15 @@ func runYtDlp(ctx context.Context, req *Request, a Attempt, cookies, partial, cu
 		case "CG-TITLE":
 			title = rest
 			send(Status{ID: req.ID, State: "work", Title: title, Text: "Starting…"})
+		case "CG-INFO":
+			var info struct {
+				Page              string `json:"webpage_url"`
+				Title             string
+				Uploader, Channel string
+			}
+			if json.Unmarshal([]byte(rest), &info) == nil && a.Kind != "direct" {
+				*found = Source{info.Page, info.Title, cmp.Or(info.Channel, info.Uploader)}
+			}
 		case "CG-DONE":
 			path = rest
 		case "CG-PROGRESS":

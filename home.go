@@ -16,7 +16,7 @@ const uninstaller = "Uninstall GrabAny.exe"
 // ownItems is everything GrabAny puts in its folder. Only these are ever removed,
 // as people may keep other things there.
 var ownItems = []string{"GrabAny.exe", "GrabAny.exe.old", "GrabAny.exe.*.old", uninstaller, "README.md",
-	"host.json", "log.txt", "extension", "tools", "cache", "partial"}
+	"host.json", "log.txt", "history.jsonl", "history.jsonl.new", "extension", "tools", "cache", "partial"}
 
 var chosenHome string // set while installing or uninstalling
 
@@ -102,7 +102,7 @@ func holdsOthers(dir string) bool {
 // moveHome takes along what was downloaded (and the Pixiv login), then removes the old installation.
 func moveHome(from, to string) error {
 	stopProcesses(from)
-	for _, name := range []string{"tools", "cache"} {
+	for _, name := range []string{"tools", "cache", "history.jsonl"} {
 		src, dst := filepath.Join(from, name), filepath.Join(to, name)
 		if _, err := os.Stat(src); err != nil {
 			continue
@@ -113,7 +113,13 @@ func moveHome(from, to string) error {
 		if os.Rename(src, dst) == nil {
 			continue
 		}
-		if err := os.CopyFS(dst, os.DirFS(src)); err != nil { // another drive
+		var err error // another drive
+		if st, e := os.Stat(src); e == nil && st.IsDir() {
+			err = os.CopyFS(dst, os.DirFS(src))
+		} else {
+			err = copyFile(src, dst)
+		}
+		if err != nil {
 			os.RemoveAll(dst)
 			return err
 		}

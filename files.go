@@ -44,6 +44,7 @@ func fileAction(req *Request) Status {
 		if st.IsDir() || !isMedia(req.Path) {
 			err = errors.New("Only single files can be undone.")
 		} else if err = recycle(req.Path); err == nil {
+			addHistory(Entry{Was: req.Path, Gone: true})
 			s.Title, s.Text = "Undone", filepath.Base(req.Path)+" is in the Recycle Bin."
 			return s
 		}
@@ -57,6 +58,7 @@ func fileAction(req *Request) Status {
 				s.Path, err = moveFile(req.Path, saveDir(req))
 			}
 			if err == nil {
+				addHistory(Entry{Was: req.Path, Path: s.Path})
 				s.Title, s.Text, s.Actions = "Moved to "+dirName(req), filepath.Base(s.Path), fileButtons
 				return s
 			}

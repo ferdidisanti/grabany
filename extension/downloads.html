@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Downloads - GrabAny</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="options.css">
+<link rel="stylesheet" href="downloads.css">
+
+<header>
+  <img src="icon.png" alt="" width="28" height="28">
+  <h1>Downloads</h1>
+  <input id="search" type="search" placeholder="Search by name, title, author or site" aria-label="Search" autofocus>
+</header>
+
+<main>
+  <ul id="list"></ul>
+  <p id="empty" hidden></p>
+  <button id="more" class="quiet" hidden>Show more</button>
+</main>
+
+<footer>
+  <label class="switch"><input type="checkbox" id="keep" role="switch"><i></i><span>Keep a list of downloads</span></label>
+  <button id="clear">Clear the list</button>
+  <span>The list stays on this PC. Private windows are never in it.</span>
+</footer>
+
+<script src="theme.js"></script>
+<script src="downloads.js"></script>
+</html>

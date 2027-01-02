@@ -317,6 +317,9 @@ func saveAlbum(ctx context.Context, req *Request, a Attempt, tmp string, send fu
 				case saved+had >= maxAlbum:
 					title = fmt.Sprintf("Saved the first %d files", maxAlbum)
 				}
+				if saved > 0 {
+					record(req, dir, saved+had, Source{Page: post})
+				}
 				send(Status{ID: req.ID, State: "done", Title: title, Text: text, Path: dir, Actions: []string{"show"}})
 				return
 			}

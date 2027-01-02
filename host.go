@@ -54,6 +54,12 @@ type Request struct {
 	Code      string    `json:"code"` // for "pixiv-code"
 	Path      string    `json:"path"` // for "open", "show", "undo" and "move": what was saved
 
+	Source  Source `json:"source"`
+	History bool   `json:"history"` // keep it in the list
+	Private bool   `json:"private"` // from a private window: never in the list
+	Query   string `json:"query"`   // for "history"
+	Skip    int    `json:"skip"`
+
 	login *login
 }
 
@@ -65,6 +71,8 @@ type Status struct {
 	Percent *float64 `json:"percent,omitempty"`
 	Path    string   `json:"path,omitempty"`    // what was saved
 	Actions []string `json:"actions,omitempty"` // buttons to offer: open, show, move, undo, retry
+	Items   []Entry  `json:"items,omitempty"`   // for "history"
+	More    bool     `json:"more,omitempty"`
 }
 
 // Native messaging: each message is a 32-bit length followed by JSON.
@@ -118,6 +126,20 @@ func runHost(in io.Reader, out io.Writer) {
 					send(s)
 				}
 			}()
+		case "history":
+			items, more := searchHistory(req.Query, req.Skip)
+			send(Status{ID: req.ID, State: "history", Items: items, More: more})
+		case "history-remove": // only from the list; "" = everything
+			if req.Path == "" {
+				historyMu.Lock()
+				os.Remove(historyFile())
+				historyMu.Unlock()
+			} else {
+				addHistory(Entry{Was: req.Path, Gone: true})
+			}
+			send(Status{ID: req.ID, State: "history"})
+		case "thumb":
+			go func() { send(Status{ID: req.ID, State: "thumb", Text: thumbnail(req.Path)}) }()
 		case "pixiv-status":
 			send(Status{ID: req.ID, State: pixivState()})
 		case "pick-folder":
