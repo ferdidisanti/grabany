@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ClickGrab</title>
+<style>
+  :root { color-scheme: light dark }
+  body { font: 14px/1.5 "Segoe UI", system-ui, sans-serif; width: 270px; margin: 16px }
+  h1 { font-size: 16px; margin: 0 0 8px }
+  label { display: block; margin: 6px 0 }
+  p { margin: 12px 0 0; opacity: .75 }
+</style>
+<h1>Download hotkey</h1>
+<label><input type="checkbox" id="ctrl"> Ctrl</label>
+<label><input type="checkbox" id="alt"> Alt</label>
+<label><input type="checkbox" id="shift"> Shift</label>
+<label>+ <select id="button">
+  <option value="2">Right-click</option>
+  <option value="1">Middle-click</option>
+  <option value="0">Left-click</option>
+</select></label>
+<p id="note">Videos are saved to your Downloads folder.</p>
+<script src="options.js"></script>
