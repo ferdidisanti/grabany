@@ -124,9 +124,7 @@ func curlPath() string {
 func installCurl(exe string) error {
 	p := toolPath("curl")
 	setAside(p)
-	if os.Link(exe, p) == nil {
-		return nil
-	}
+	// Not a link: Windows won't delete a link to a running program, such as the uninstaller.
 	src, err := os.Open(exe)
 	if err != nil {
 		return err

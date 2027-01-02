@@ -7,5 +7,11 @@ cp GrabAny.exe "Uninstall GrabAny.exe" # same program; the name selects uninstal
 if command -v zip >/dev/null; then
 	version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' extension/manifest.json)
 	rm -f GrabAny-v*.zip
-	zip -q "GrabAny-v$version.zip" GrabAny.exe "Uninstall GrabAny.exe" README.md
+	# In a folder of its own, as that is where GrabAny installs itself.
+	dir=$(mktemp -d)
+	mkdir "$dir/GrabAny"
+	cp GrabAny.exe "Uninstall GrabAny.exe" README.md "$dir/GrabAny"
+	(cd "$dir" && zip -qr GrabAny.zip GrabAny)
+	mv "$dir/GrabAny.zip" "GrabAny-v$version.zip"
+	rm -r "$dir"
 fi

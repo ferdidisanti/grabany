@@ -16,6 +16,7 @@ func registerHost(string) error { return errors.New("only Windows is supported")
 func unregisterHost()           {}
 func startDetached(string)      {}
 func unregisterApp()            {}
+func registeredHome() string    { return "" }
 func stopProcesses(string)      {}
 
 func registerApp(home, exe, version string) error { return nil }

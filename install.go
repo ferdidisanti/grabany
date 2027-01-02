@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -21,6 +22,9 @@ import (
 
 //go:embed extension
 var extensionFiles embed.FS
+
+//go:embed README.md
+var readme []byte
 
 type tool struct {
 	label, url, sums string
@@ -60,12 +64,35 @@ func version() string {
 
 func install() error {
 	fmt.Print("GrabAny setup\n===============\n\n")
-	home := homeDir()
+	home, old, err := chooseHome()
+	if err != nil {
+		return err
+	}
+	chosenHome = home
+	fmt.Printf("Installing in %s\n\n", home)
+	updating := isHome(home) && sameDir(registeredHome(), home) // registering is the last step of an installation
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		return err
+	}
+	manifest := filepath.Join(home, "host.json")
+	exe := filepath.Join(home, "GrabAny.exe")
+	b, _ := json.MarshalIndent(map[string]any{
+		"name": hostName, "description": "GrabAny", "path": exe, "type": "stdio",
+		"allowed_origins": []string{"chrome-extension://" + extensionID + "/"},
+	}, "", "  ")
+	if err := os.WriteFile(manifest, b, 0o644); err != nil { // also marks the folder as GrabAny's
+		return fmt.Errorf("can't write in this folder; try one in Documents: %w", err)
+	}
+	if old != "" {
+		fmt.Printf("Moving the existing installation from %s\n\n", old)
+		if err := moveHome(old, home); err != nil {
+			fmt.Printf("      Some old files couldn't be moved or removed (%v).\n      You can delete %s yourself.\n\n", err, old)
+		}
+	}
 	if err := os.MkdirAll(filepath.Join(home, "tools"), 0o755); err != nil {
 		return err
 	}
-	exe, err := copySelf(home)
-	if err != nil {
+	if err := copySelf(home); err != nil {
 		return fmt.Errorf("copying the app: %w", err)
 	}
 	if err := installCurl(exe); err != nil {
@@ -85,14 +112,6 @@ func install() error {
 		}
 	}
 
-	manifest := filepath.Join(home, "host.json")
-	b, _ := json.MarshalIndent(map[string]any{
-		"name": hostName, "description": "GrabAny", "path": exe, "type": "stdio",
-		"allowed_origins": []string{"chrome-extension://" + extensionID + "/"},
-	}, "", "  ")
-	if err := os.WriteFile(manifest, b, 0o644); err != nil {
-		return err
-	}
 	if err := registerHost(manifest); err != nil {
 		return fmt.Errorf("registering with browsers: %w", err)
 	}
@@ -100,6 +119,16 @@ func install() error {
 		return fmt.Errorf("adding GrabAny to Windows' list of apps: %w", err)
 	}
 
+	if updating {
+		fmt.Printf(`
+Updated to version %s. One last step: open  chrome://extensions  in your browser and
+click the round reload arrow on GrabAny. Then refresh the pages you have open.
+`, version())
+		if !sameDir(home, exeDir()) {
+			fmt.Println("\nYou can delete the folder you just unzipped; GrabAny doesn't need it.")
+		}
+		return nil
+	}
 	fmt.Printf(`
 Installed. One last step, which browsers only let you do yourself:
 
@@ -110,30 +139,60 @@ Installed. One last step, which browsers only let you do yourself:
      (it has been copied, so you can paste it into the folder box)
 
 Then hold Ctrl + Alt and right-click any video, image or GIF. It lands in your Downloads folder.
-To remove GrabAny later, use "Uninstall GrabAny.exe" or Windows Settings > Apps.
+
+Keep this folder: GrabAny runs from it. If you move it, run GrabAny.exe again and repeat step 3.
+To remove GrabAny, use "Uninstall GrabAny.exe" in the same folder or Windows Settings > Apps.
 `, extDir)
 	copyText(extDir)
 	return nil
 }
 
-func copySelf(home string) (string, error) {
+// chooseHome returns the folder to install in, and an older installation to move there, if any.
+func chooseHome() (home, old string, err error) {
+	if home, err = installFolder(exeDir()); err != nil {
+		return "", "", err
+	}
+	if d := registeredHome(); isHome(d) && !sameDir(d, home) && !sameDir(d, oldHome()) {
+		fmt.Printf(`GrabAny is already installed in
+  %s
+
+Press Enter to update it there, or type M and press Enter to move it to
+  %s
+> `, d, home)
+		answer, _ := stdin.ReadString('\n')
+		fmt.Println()
+		if !strings.EqualFold(strings.TrimSpace(answer), "m") {
+			return d, "", nil
+		}
+		return home, d, nil
+	}
+	if d := oldHome(); isHome(d) && !sameDir(d, home) {
+		return home, d, nil
+	}
+	return home, "", nil
+}
+
+// copySelf puts the program, its uninstaller (the same program) and the README in home.
+func copySelf(home string) error {
 	src, err := os.Executable()
 	if err != nil {
-		return "", err
-	}
-	dst := filepath.Join(home, "GrabAny.exe")
-	if a, e1 := os.Stat(src); e1 == nil {
-		if b, e2 := os.Stat(dst); e2 == nil && os.SameFile(a, b) {
-			return dst, nil
-		}
+		return err
 	}
 	data, err := os.ReadFile(src)
 	if err != nil {
-		return "", err
+		return err
 	}
-	// A running exe can't be overwritten, but it can be renamed.
-	setAside(dst)
-	return dst, os.WriteFile(dst, data, 0o755)
+	for _, name := range []string{"GrabAny.exe", uninstaller} {
+		dst := filepath.Join(home, name)
+		if now, err := os.ReadFile(dst); err == nil && bytes.Equal(now, data) {
+			continue
+		}
+		setAside(dst) // a running exe can't be overwritten, but it can be renamed
+		if err := os.WriteFile(dst, data, 0o755); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(filepath.Join(home, "README.md"), readme, 0o644)
 }
 
 // setAside makes way for a new version of a program that may be running.
