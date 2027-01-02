@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.0
+
+GrabAny now downloads images and GIFs as well as videos. Hold **Ctrl + Alt** and **right-click** what you want.
+
+### New
+- **Images** are saved in the largest size the site offers.
+- **GIFs:** a real GIF is saved as `.gif`. "GIFs" that are really short videos are saved as MP4.
+- Clicking a video's thumbnail downloads the video.
+
+### Update from v0.1.0
+1. Close your browser, unzip `GrabAny-v0.2.0.zip` and run `GrabAny.exe`.
+2. Open `chrome://extensions` and click the reload arrow on GrabAny.
+
+New here? Follow the install steps in the [README](https://github.com/ferdidisanti/grabany#readme).
+
+### Good to know
+- Copy-protected (DRM) video, running live streams and Firefox aren't supported.
+- Tested in Chromium on test pages and under Wine, not on the live sites.
+
 ## 0.1.0
 
 First release. Hold **Ctrl + Alt** and **right-click** a video in Chrome, Edge, Brave or another Chromium browser, and it is saved to your Downloads folder.
