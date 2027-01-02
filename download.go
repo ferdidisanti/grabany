@@ -94,6 +94,11 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		return
 	}
 
+	if s, yes := already(req); yes {
+		send(s)
+		return
+	}
+
 	// Unfinished files stay out of the folder they are meant for.
 	partial, err := os.MkdirTemp(partialDir(), "job-")
 	if err != nil {
@@ -121,6 +126,11 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		if before[filepath.Base(path)] && filepath.Dir(path) == saveDir(req) { // yt-dlp doesn't download again what is there
 			s.Title, s.Actions = "You already have this in "+dirName(req), []string{"open", "show"}
 		} else {
+			if hash := pictureHash(path); hash != "" && req.History {
+				if e := savedBefore(func(e Entry) bool { return e.Hash == hash && e.Path != path }); e != nil {
+					s.Title = "Saved. You also have it in " + filepath.Base(filepath.Dir(e.Path))
+				}
+			}
 			record(req, path, 0, found)
 		}
 		send(s)
