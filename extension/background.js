@@ -154,6 +154,62 @@ async function grab(click, sender) {
   }
 }
 
+// ---------- connecting a Pixiv account (see pixiv.go) ----------
+let pixiv = null; // the login in progress: {port, tabId, sent}
+const PIXIV_LOGIN = "https://app-api.pixiv.net/web/v1/login?";
+const PIXIV_CALLBACK = "https://app-api.pixiv.net/web/v1/users/auth/pixiv/callback*";
+
+// Asks the app over a connection of its own and resolves with its final answer.
+function askPixiv(type) {
+  return new Promise((resolve) => {
+    const port = chrome.runtime.connectNative(HOST);
+    let me = null;
+    const end = (m) => {
+      if (me && pixiv === me) pixiv = null;
+      if (me?.tabId) chrome.tabs.remove(me.tabId).catch(() => {});
+      port.disconnect();
+      resolve(m);
+    };
+    if (type === "pixiv-connect") {
+      pixiv?.cancel();
+      me = pixiv = { port, cancel: () => end({ state: "error", title: "Pixiv not connected", text: "The login was cancelled." }) };
+    }
+    port.onMessage.addListener(async (m) => {
+      if (m.state !== "open") return end(m);
+      if (!m.text.startsWith(PIXIV_LOGIN)) return me?.cancel();
+      const tab = await chrome.tabs.create({ url: m.text });
+      if (pixiv === me) me.tabId = tab.id;
+    });
+    port.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError;
+      end({ state: "error", title: "Pixiv not connected", text: "The GrabAny app didn't answer. Run GrabAny.exe again." });
+    });
+    port.postMessage({ type, id: "pixiv" });
+  });
+}
+
+// Only looks at the tab opened above.
+chrome.webRequest.onHeadersReceived.addListener((d) => {
+  if (!pixiv || pixiv.sent || d.tabId !== pixiv.tabId) return;
+  const code = new URL(d.url).searchParams.get("code");
+  if (!code) return;
+  pixiv.sent = true;
+  pixiv.port.postMessage({ type: "pixiv-code", id: "pixiv", code });
+}, { urls: [PIXIV_CALLBACK], types: ["main_frame"] });
+
+chrome.tabs.onRemoved.addListener((id) => { if (pixiv?.tabId === id && !pixiv.sent) pixiv.cancel(); });
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  // Only GrabAny's own page may ask, not a website.
+  if (!sender.url?.startsWith(chrome.runtime.getURL("")) || !/^pixiv-(status|connect|disconnect)$/.test(msg.type)) return;
+  askPixiv(msg.type).then((m) => {
+    reply(m); // the popup is usually closed by the time a login ends
+    if (msg.type === "pixiv-connect")
+      chrome.notifications.create({ type: "basic", iconUrl: "icon.png", title: m.title || "GrabAny", message: m.text || "" });
+  });
+  return true;
+});
+
 // Make already-open tabs work right after installing.
 chrome.runtime.onInstalled.addListener(async () => {
   for (const t of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] }))

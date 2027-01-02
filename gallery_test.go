@@ -50,7 +50,9 @@ func TestPickItem(t *testing.T) {
 		"thumbnail of a post":      {one, "https://cdn/t/thumb.jpg", 1, true, 1},
 		"same shape on own page":   {one, "https://cdn/t/thumb.jpg", 1.333, false, 1},
 		"site logo on a post page": {one, "https://cdn/logo.png", 1, false, 0},
-		"nothing":                  {nil, "https://cdn/t/thumb.jpg", 1, true, 0},
+		"pixiv page 1, not 10": {[]galleryItem{item("https://i/12345678_p10.png", 1, 1), item("https://i/12345678_p1.png", 1, 1)},
+			"https://i/12345678_p1_square1200.jpg", 1, false, 2},
+		"nothing": {nil, "https://cdn/t/thumb.jpg", 1, true, 0},
 	} {
 		if got := pickItem(c.items, c.src, c.ratio, c.linked); got != c.want {
 			t.Errorf("%s: got %d, want %d", name, got, c.want)
