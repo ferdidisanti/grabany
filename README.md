@@ -34,6 +34,7 @@ Everything is in that one folder:
 | `extension` | the browser extension |
 | `tools` | yt-dlp, gallery-dl, Deno and FFmpeg |
 | `cache`, `partial` | what the tools remember, and downloads in progress |
+| `history.jsonl` | the list of what you saved |
 | `log.txt` | downloads that failed |
 
 **Updating:** the GrabAny icon says "new" when there is a new version. Get it from the toolbar popup, unzip the new version anywhere and run its `GrabAny.exe`. It offers to update the folder you already have. Then click the
@@ -89,6 +90,11 @@ Click the GrabAny icon in the toolbar to add folders, for example one for each p
 - Working on something else? Click another folder to make that the default.
 - **Ask where to save each time** shows your folders after the hotkey, so you can click the one you want.
 - Saved to the wrong one? Click **Move** on the message.
+
+## Where did I get this?
+
+**Downloads** in the toolbar popup lists everything you saved, with the page it came from, its title and author. Search by any of
+these, open the file, or go back to the page. The list stays on your PC; you can clear it or switch it off at the bottom of that page.
 
 ## What it can't download
 
@@ -149,6 +155,8 @@ icon in the toolbar and choose **Connect Pixiv**.
 
 - `log.txt` lists the addresses of downloads that failed, including from incognito windows if you
   allowed GrabAny there. It holds no cookies or tokens. Look through it before sharing it.
+- `history.jsonl` in the `GrabAny` folder lists what you saved and from which page, unless you switch that off. Downloads from
+  private windows are never in it.
 - The browser stores the folders you chose, and your settings, which it may sync to your browser account. Folders are not synced.
 - The extension remembers the addresses of videos each tab loads, until the tab or the browser is closed.
 - gallery-dl may keep temporary access tokens for some other sites in the same file as Pixiv's.

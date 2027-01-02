@@ -116,13 +116,15 @@
     const frame = stack.find((el) => el.localName === "iframe" && http(el.src));
     if (album) {
       const post = permalink(video || picture?.el || target, link, !!video);
-      return { album: [...new Set([post, link, location.href].filter((u) => u && http(u)))], frameUrl: location.href };
+      return { source: sourceOf(video || picture?.el || target, post || link), album: [...new Set([post, link, location.href].filter((u) => u && http(u)))], frameUrl: location.href };
     }
     const image = video ? null : describeImage(picture, link, stack);
+    const post = image ? picture && permalink(picture.el, link, false) : permalink(video || target, link, !!video);
     return {
       image,
+      source: sourceOf(video || picture?.el || target, post || (image && image.tryLink ? link : null)),
       isGif: !!src && /\/tweet_video\/|\.gif\b|\.gifv?\?|giphy\.com|tenor\.com/.test(src),
-      permalink: image ? videoLink(link, picture.el) : permalink(video || target, link, !!video),
+      permalink: image ? videoLink(link, picture.el) : post,
       link,
       direct: src ? abs(src) : null,
       stream: video && streamOf(video),
@@ -146,12 +148,24 @@
     return null;
   }
 
-  function nameOf(video) {
-    let post = video;
+  // What the post around it says, where the site marks that clearly.
+  function postOf(el) {
+    let post = el;
     while (post && !post.matches("article, shreddit-post")) post = parentOf(post);
-    const text = post?.querySelector('[data-testid="tweetText"]')?.textContent.trim() || post?.getAttribute("post-title");
-    const author = post?.querySelector('[data-testid="User-Name"]')?.textContent.split("@")[0].trim();
+    const clean = (s) => (s || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    return {
+      text: clean(post?.querySelector('[data-testid="tweetText"]')?.textContent || post?.getAttribute("post-title")),
+      author: clean(post?.querySelector('[data-testid="User-Name"]')?.textContent.split("@")[0] || post?.getAttribute("author")),
+    };
+  }
+  function nameOf(video) {
+    const { text, author } = postOf(video);
     return (text ? (author ? `${author} - ${text}` : text) : document.title).replace(/\s+/g, " ").slice(0, 120);
+  }
+  // Where it came from, for the list of downloads.
+  function sourceOf(el, page) {
+    const { text, author } = postOf(el);
+    return { page: page && http(page) ? page : location.href, title: text || (page ? el.alt || "" : "") || document.title, author };
   }
 
   // ---------- finding the image ----------

@@ -188,7 +188,7 @@ function connect() {
 
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!sender.tab) return;
-  const from = { tabId: sender.tab.id, url: sender.tab.url, frameId: sender.frameId };
+  const from = { tabId: sender.tab.id, private: sender.tab.incognito, url: sender.tab.url, frameId: sender.frameId };
   if (msg.type === "grab") grab(msg, from);
   if (msg.type === "chosen") chosen(msg, sender.tab.id);
   if (msg.type === "act") act(msg.id, msg.action, sender.tab.id);
@@ -270,12 +270,12 @@ async function grab(click, from, id = crypto.randomUUID()) {
       toast(tabId, { id, state: "work", title: "Working on it…", text: "" });
     }
     const seen = (await loadMedia())[tabId] || [];
-    const { originals } = await chrome.storage.sync.get({ originals: true });
+    const { originals, history } = await chrome.storage.sync.get({ originals: true, history: true });
     const attempts = plan(click, seen, from.url, from.frameId, originals);
     if (!attempts.length) return finish(id, { id, state: "error", title: "Nothing here", text: "GrabAny couldn't find a video, image or GIF at that spot." });
     if (!jobs.has(id)) return; // cancelled meanwhile
     jobs.get(id).urls = attempts.flatMap((a) => a.urls || a.url).filter((u) => /^https?:/i.test(u));
-    connect().postMessage({ type: "grab", id, dir, attempts, userAgent: navigator.userAgent });
+    connect().postMessage({ type: "grab", id, dir, attempts, history, private: from.private, source: click.source, userAgent: navigator.userAgent });
   } catch (e) {
     finish(id, { id, state: "error", title: "Download failed", text: String(e.message || e), actions: ["retry"] });
   }
