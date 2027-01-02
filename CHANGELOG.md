@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+**New**
+- Drag to save: drag a picture or video and drop it on your default folder, another folder or a new one.
+- Choose where downloads go. The hotkey uses your default folder too.
+- A redesigned toolbar popup, with light and dark themes.
+- "Look for the original" can be turned off to save pictures as you see them, right away.
+
+**Updating:** unzip, run `GrabAny.exe`, then press the reload button on GrabAny in your browser's extensions page.
+
 ## 0.4.0
 
 **New**
