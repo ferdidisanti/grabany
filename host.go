@@ -15,10 +15,15 @@ import (
 type Attempt struct {
 	URL string `json:"url"`
 	// Kind: "page" = any web page, "site" = page, but only if yt-dlp has
-	// dedicated support for the site, "direct" = the media file or stream itself.
+	// dedicated support for the site, "direct" = the media file or stream itself,
+	// "image" = a picture, at any of URLs.
 	Kind     string  `json:"kind"`
 	Referer  string  `json:"referer"`
 	Duration float64 `json:"duration"` // if set, reject videos of another length
+	Single   bool    `json:"single"`   // reject channels and playlists
+
+	URLs []string `json:"urls"`
+	Name string   `json:"name"` // file name if the address has none
 }
 
 type Cookie struct {
@@ -53,7 +58,7 @@ func readMessage(r io.Reader) (*Request, error) {
 	if err := binary.Read(r, binary.LittleEndian, &n); err != nil {
 		return nil, err
 	}
-	if n > 16<<20 {
+	if n > 64<<20 {
 		return nil, errors.New("message too large")
 	}
 	buf := make([]byte, n)

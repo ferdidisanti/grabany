@@ -1,6 +1,6 @@
 # GrabAny
 
-Hold **Ctrl + Alt** and **right-click** a video in your browser. It downloads to your Downloads folder.
+Hold **Ctrl + Alt** and **right-click** a video, image or GIF in your browser. It downloads to your Downloads folder.
 
 ## Install (Windows 11; Chrome, Edge, Brave or another Chromium browser)
 
@@ -13,6 +13,13 @@ Hold **Ctrl + Alt** and **right-click** a video in your browser. It downloads to
 
 To change the hotkey, click the GrabAny icon in the browser toolbar.
 
+## What you get
+
+- **Videos:** the best quality available, usually MP4.
+- **Images:** the original file, in full size where the site offers it.
+- **GIFs:** saved as MP4 video, which is smaller and sharper.
+- **Video thumbnails:** the video, not the thumbnail picture.
+
 ## What it can't download
 
 - Copy-protected (DRM) video: Netflix, Disney+, Prime Video, Spotify and similar.
@@ -24,7 +31,7 @@ Closing the browser stops downloads in progress. Only download what you have the
 
 ## How it works
 
-The extension finds the clicked video: the post's own link, the file, or the stream the page loaded.
+The app downloads images itself. For videos, the extension finds the clicked one: the post's own link, the file, or the stream the page loaded.
 It passes that to `GrabAny.exe`, which runs yt-dlp. If a site refuses, it retries with your browser's
 cookies for that site, kept in a temporary file that is deleted afterwards. Nothing is sent anywhere
 except to the sites being downloaded from. yt-dlp updates itself at most once a day.

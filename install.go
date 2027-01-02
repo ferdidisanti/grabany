@@ -79,7 +79,7 @@ Installed. One last step, which browsers only let you do yourself:
      %s
      (it has been copied, so you can paste it into the folder box)
 
-Then hold Ctrl + Alt and right-click any video. It lands in your Downloads folder.
+Then hold Ctrl + Alt and right-click any video, image or GIF. It lands in your Downloads folder.
 `, extDir)
 	copyText(extDir)
 	return nil

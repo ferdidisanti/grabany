@@ -1,4 +1,4 @@
-// GrabAny: downloads the video you Ctrl+Alt+right-click in your browser.
+// GrabAny: downloads the video, image or GIF you Ctrl+Alt+right-click in your browser.
 //
 // The same program is used three ways:
 //   - double-clicked: installs itself (see install.go)

@@ -1,4 +1,4 @@
-// Runs in every frame. Detects the hotkey, works out which video was clicked,
+// Runs in every frame. Detects the hotkey, works out which video or image was clicked,
 // and (in the top frame) shows progress.
 (() => {
   const DEFAULTS = { ctrl: true, alt: true, shift: false, button: 2 };
@@ -22,7 +22,8 @@
     // Cancelling pointerdown normally prevents mousedown; if both arrive, act once.
     if (e.type === "mousedown" && Date.now() < swallowUntil) return;
     swallowUntil = Date.now() + 1500;
-    chrome.runtime.sendMessage({ type: "grab", ...inspect(e) }).catch(() => {});
+    const found = inspect(e);
+    inlineBlobs(found.image).then(() => chrome.runtime.sendMessage({ type: "grab", ...found })).catch(() => {});
   }
   for (const t of ["pointerdown", "mousedown"]) window.addEventListener(t, onDown, true);
   for (const t of ["pointerup", "mouseup", "click", "auxclick", "contextmenu"])
@@ -39,11 +40,11 @@
   const http = (u) => { try { return /^https?:$/.test(new URL(u, location.href).protocol); } catch { return false; } };
   const abs = (u) => new URL(u, location.href).href;
 
-  function allVideos(root, out = []) {
+  function allMedia(root, out = []) {
     for (const el of root.querySelectorAll("*")) {
-      if (el.localName === "video") out.push(el);
+      if (el.localName === "video" || el.localName === "img") out.push(el);
       const s = shadowOf(el);
-      if (s) allVideos(s, out);
+      if (s) allMedia(s, out);
     }
     return out;
   }
@@ -62,15 +63,21 @@
     const { clientX: x, clientY: y } = e;
     const stack = stackAt(x, y);
     const target = stack[0] || e.target;
-    const videos = allVideos(document);
+    const media = allMedia(document);
+    const videos = media.filter((el) => el.localName === "video");
+    const under = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    };
     const score = (v) => {
       const r = v.getBoundingClientRect();
       return (stack.includes(v) ? 4 : 0) + (v.paused ? 0 : 2) + (v.readyState > 0 ? 1 : 0) - (r.width * r.height) / 1e9;
     };
-    const video = videos.filter((v) => {
-      const r = v.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-    }).sort((a, b) => score(b) - score(a))[0];
+    let video = videos.filter(under).sort((a, b) => score(b) - score(a))[0];
+    // Images that ignore the mouse are missing from the stack, so look for those too.
+    const picture = pictureAt(stack, media.filter((el) => el.localName === "img" && !stack.includes(el) &&
+      under(el) && el.checkVisibility() && getComputedStyle(el).pointerEvents === "none"));
+    if (video && picture && coversVideo(picture.el, video, stack)) video = null;
 
     // A link at the pointer (thumbnail, hover preview): what it opens is what was meant.
     let link = null;
@@ -84,8 +91,11 @@
     const src = video && [video.currentSrc, video.src, ...[...video.querySelectorAll("source")].map((s) => s.src)]
       .find((u) => u && http(u));
     const frame = stack.find((el) => el.localName === "iframe" && http(el.src));
+    const image = video ? null : describeImage(picture, link, stack);
     return {
-      permalink: permalink(video || target, link, !!video),
+      image,
+      isGif: !!src && /\/tweet_video\/|\.gif\b|\.gifv?\?|giphy\.com|tenor\.com/.test(src),
+      permalink: image ? videoLink(link, picture.el) : permalink(video || target, link, !!video),
       link,
       direct: src ? abs(src) : null,
       iframe: !video && frame ? frame.src : null,
@@ -96,23 +106,132 @@
     };
   }
 
+  // ---------- finding the image ----------
+  function pictureAt(stack, extra) {
+    const found = [];
+    for (const el of [...stack, ...extra]) {
+      let src = null;
+      if (el.localName === "img") src = el.naturalWidth > 1 || !el.complete ? el.currentSrc || el.src : null;
+      else if (el.localName === "image") src = el.href?.baseVal;
+      else if (el.localName === "input" && el.type === "image") src = el.src;
+      else if (el !== document.body && el !== document.documentElement)
+        src = /url\("((?:[^"\\]|\\.)+)"\)/.exec(getComputedStyle(el).backgroundImage)?.[1].replace(/\\(.)/g, "$1");
+      if (src && /^(https?|data|blob):/.test(abs(src))) found.push({ el, src: abs(src) });
+    }
+    // Skip small icons lying on top of a real picture.
+    const big = ({ el }) => { const r = el.getBoundingClientRect(); return r.width >= 48 && r.height >= 48; };
+    return found.find(big) || found[0] || null;
+  }
+
+  // A photo opened on top of a page can lie over a video. A poster or logo on a player doesn't count.
+  function coversVideo(img, video, stack) {
+    const i = stack.indexOf(img), v = stack.indexOf(video);
+    if (i < 0 || (v >= 0 && v < i)) return false;
+    const a = img.getBoundingClientRect(), b = video.getBoundingClientRect();
+    const both = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+      Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    const A = a.width * a.height, B = b.width * b.height;
+    return A > B / 4 && both / (A + B - both) < 0.6;
+  }
+
+  const IMAGE_FILE = /\.(jpe?g|png|gif|webp|avif|bmp|svg)$/i;
+
+  function describeImage(picture, link, stack) {
+    if (!picture) return null;
+    const { el, src } = picture;
+    const urls = [];
+    const linkPath = link ? new URL(link).pathname : "";
+    if (IMAGE_FILE.test(linkPath)) urls.push(link); // thumbnail linking to the full picture
+    const sets = [el.srcset, ...(el.parentElement?.localName === "picture" ? [...el.parentElement.querySelectorAll("source")].map((s) => s.srcset) : [])];
+    const sized = sets.filter(Boolean).flatMap((set) =>
+      [...set.matchAll(/(\S+[^\s,])(?:\s+([\d.]+)([wx]))?\s*(?:,|$)/g)].map((m) => ({ url: abs(m[1]), size: (+m[2] || 1) * (m[3] === "w" ? 1 : 1000) })));
+    sized.sort((a, b) => b.size - a.size);
+    const shown = [sized[0]?.url, src].filter(Boolean);
+    urls.push(...shown.flatMap(originals), ...shown);
+
+    // Signs that a picture stands for a video: a play button, a running time, or the link's wording.
+    const box = el.getBoundingClientRect();
+    const near = stack.filter((n) => { const r = n.getBoundingClientRect(); return r.width * r.height <= box.width * box.height * 2; });
+    const play = near.some((n) => /(^|[\s_-])(play|player|play-?(button|btn|icon))($|[\s_-])/i.test(`${n.getAttribute("class") || ""} ${n.id} ${n.getAttribute("aria-label") || ""}`));
+    // The time may sit beside the link, but only trust it if this is the only picture there.
+    let card = el;
+    while (card && card.localName !== "a") card = parentOf(card);
+    const time = card && [card, ...(card.parentElement?.querySelectorAll("img").length === 1 ? [card.parentElement] : [])]
+      .some((c) => [...c.querySelectorAll("*")].some((n) => !n.children.length && /^\s*\d{1,2}(:\d{2}){1,2}\s*$/.test(n.textContent)));
+    const worded = /(^|[/_-])(videos?|watch|clips?|movies?|episodes?|embed)([/_-]|$)/i.test(linkPath);
+    const toFile = IMAGE_FILE.test(linkPath);
+    const known = link && siteOf(new URL(link).hostname);
+    return {
+      urls: [...new Set(urls)],
+      name: el.alt || document.title,
+      looksVideo: !toFile && !known && (play || !!time || worded),
+      tryLink: !!link && !toFile && !known,
+    };
+  }
+
+  // Sites show shrunken copies; these are the addresses of the full-size ones.
+  function originals(u) {
+    if (!/^https?:/.test(u)) return [];
+    const p = new URL(u), out = [];
+    const h = p.hostname;
+    if (h === "pbs.twimg.com" && p.pathname.startsWith("/media/")) { p.searchParams.set("name", "orig"); out.push(p.href); }
+    else if (h === "pbs.twimg.com" && p.pathname.startsWith("/profile_images/")) out.push(u.replace(/_(normal|bigger|mini|x96|200x200|400x400)(?=\.\w+$)/, ""));
+    else if (h === "preview.redd.it") out.push("https://i.redd.it/" + p.pathname.split("/").pop().replace(/^.*-v0-/, ""));
+    else if (h === "i.pinimg.com") out.push(u.replace(/\.com\/[^/]+\//, ".com/originals/"));
+    else if (/\.(googleusercontent|ggpht)\.com$/.test(h)) out.push(u.replace(/=[swh]\d[\w-]*$/, "=s0"));
+    else if (h === "upload.wikimedia.org") out.push(u.replace(/\/thumb(\/.+)\/[^/]+$/, "$1"));
+    else if (/^(media\d*|i)\.giphy\.com$/.test(h)) out.push(u.replace(/\/[^/]+\.(gif|webp)(\?.*)?$/, "/giphy.mp4"));
+    else if (/\/wp-content\/uploads\//.test(p.pathname)) out.push(u.replace(/-\d+x\d+(?=\.\w+$)/, ""));
+    return out.filter((o) => o !== u);
+  }
+
+  // Only this page can read its own blob: addresses, so send the bytes themselves.
+  async function inlineBlobs(image) {
+    if (!image) return;
+    image.urls = await Promise.all(image.urls.map(async (u) => {
+      if (!u.startsWith("blob:")) return u;
+      const blob = await (await fetch(u)).blob();
+      return new Promise((ok, no) => {
+        const r = new FileReader();
+        r.onload = () => ok(r.result);
+        r.onerror = () => no(r.error);
+        r.readAsDataURL(blob);
+      });
+    }).map((p, i) => p.catch(() => image.urls[i])));
+  }
+
+  // ---------- finding a video's own page ----------
   // Feeds show many posts at one address, so find the clicked post's own URL.
   // `page`: when the address bar already names the video, trust it first.
   const SITES = [
     { host: /(^|\.)youtube(-nocookie)?\.com$/, re: /\/watch\?(?:.*&)?v=[\w-]{11}|\/shorts\/[\w-]{11}|\/embed\/[\w-]{11}/, page: true, within: "#movie_player, #shorts-player" },
-    { host: /(^|\.)(x|twitter)\.com$/, re: /\/\w+\/status\/\d+/ },
+    { host: /(^|\.)(x|twitter)\.com$/, re: /\/\w+\/status\/\d+/, still: /\/photo\/\d/, player: '[data-testid="videoPlayer"], [data-testid="videoComponent"]' },
     { host: /(^|\.)reddit\.com$/, re: /\/comments\/\w+/, attrs: ["permalink", "data-permalink"] },
-    { host: /(^|\.)instagram\.com$/, re: /\/(?:p|tv|reels?)\/(?!audio)[\w-]{6,}/, page: true },
+    { host: /(^|\.)instagram\.com$/, re: /\/(?:p|tv|reels?)\/(?!audio)[\w-]{6,}/, page: true, still: /\/p\// },
     { host: /(^|\.)facebook\.com$/, re: /\/reel\/\d+|\/videos\/(?:[^/]+\/)?\d+|\/watch\/?\?(?:.*&)?v=\d+/, page: true,
       attrs: ["data-video-id"], make: (id) => "https://www.facebook.com/watch/?v=" + id },
     { host: /(^|\.)tiktok\.com$/, re: /\/@[\w.-]*\/video\/\d+/, page: true,
       id: /^xgwrapper-\d+-(\d+)/, make: (id) => "https://www.tiktok.com/@_/video/" + id },
   ];
 
+  const siteOf = (host) => SITES.find((s) => s.host.test(host));
+  const isPost = (site, u) => {
+    try { const p = new URL(u, location.href); return site.host.test(p.hostname) && site.re.test(p.pathname + p.search); }
+    catch { return false; }
+  };
+
+  // For a clicked image: the video it is a thumbnail of, on sites we know.
+  function videoLink(link, el) {
+    const here = siteOf(location.hostname);
+    for (let n = el; here?.player && n; n = parentOf(n)) if (n.matches(here.player)) return permalink(el, link, true);
+    const site = link && siteOf(new URL(link).hostname);
+    return site && isPost(site, link) && !site.still?.test(link) ? link : null;
+  }
+
   function permalink(el, link, hasVideo) {
-    const site = SITES.find((s) => s.host.test(location.hostname));
+    const site = siteOf(location.hostname);
     if (!site) return null;
-    const hit = (u) => { try { const p = new URL(u, location.href); return site.host.test(p.hostname) && site.re.test(p.pathname + p.search); } catch { return false; } };
+    const hit = (u) => isPost(site, u);
     if (link && hit(link)) return link;
     const here = hit(location.href) ? location.href : null;
     if (here && site.page && hasVideo) {
