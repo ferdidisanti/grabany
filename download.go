@@ -153,6 +153,7 @@ func ytDlpArgs(req *Request, a Attempt, cookies, dir, partial string) []string {
 		"--print", "before_dl:CG-TITLE|%(title)s",
 		"--print", "after_move:CG-DONE|%(filepath)s",
 		"--socket-timeout", "20",
+		"-N", "8", // parts of a stream to fetch at the same time
 		"--extractor-args", "generic:impersonate",
 	}
 	filter := "!is_live"
