@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GrabAny",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Ctrl + Alt + right-click a video, image or GIF to download it.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyy7xie733s9aDPQD14V1LKlGTmrLOjdh5Qb0S5zwKwrUezUTeUPVl2bkjR55q0uMVyd4ot600yYMgEaE33Xy2k7oekeb5Eu4ZEuNGkey8V+rFJpwY4hajXx+OBgfx0Xlnt2zc6XPP/pKCLO27aZ5Vh9L2csoNf1gk/oekJ5y6eMjcOx9t4JYtkB+bAUOdYfYmbXuqfGwPCB99gaaKpPzsIop8tfud608TMoI/PzCoQzUhDaDDCuFys1pauftLs0MeM/K5xbXmKgmVFppICXjIXM2/Pp4CSpPyBTLXYQFrjtXLF5HOavGGl849zWz0uLWmngZnUPwbYmn3qwfaKUPWQIDAQAB",
   "minimum_chrome_version": "119",

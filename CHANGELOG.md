@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.0
+
+Everything is now in one folder, and downloads are much faster.
+
+**One folder**
+- GrabAny installs in the folder you unzip, so the app, the extension and the tools are all in one place.
+- An older installation is moved there, with your settings and Pixiv login.
+- Uninstalling only removes GrabAny's own files.
+
+**Speed**
+- Video files and ordinary streams are fetched over many connections at once.
+- On X and Reddit, it uses the stream the page is already playing.
+- The picture you see is saved right away, then replaced if a better original turns up.
+- GrabAny gets ready as soon as you hold the hotkey's keys or start dragging.
+- Follows the proxy set in Windows.
+
+**Updating from an older version:** unzip, run `GrabAny.exe`, then in `chrome://extensions` click **Load unpacked** and choose the `extension` folder inside the new `GrabAny` folder.
+
 ## 0.6.0
 
 Downloads are much faster.
