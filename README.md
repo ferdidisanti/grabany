@@ -23,7 +23,7 @@ Everything is in that one folder:
 | `cache`, `partial` | what the tools remember, and downloads in progress |
 | `log.txt` | downloads that failed |
 
-**Updating:** unzip the new version anywhere and run its `GrabAny.exe`. It offers to update the folder you already have. Then click the
+**Updating:** the GrabAny icon says "new" when there is a new version. Get it from the toolbar popup, unzip the new version anywhere and run its `GrabAny.exe`. It offers to update the folder you already have. Then click the
 reload arrow on GrabAny in `chrome://extensions`. Versions before 0.7.0 were in `%LOCALAPPDATA%\GrabAny`; they are moved to
 the new folder, so repeat step 4 once.
 
@@ -116,6 +116,7 @@ icon in the toolbar and choose **Connect Pixiv**.
 - The extension remembers the addresses of videos each tab loads, until the tab or the browser is closed.
 - gallery-dl may keep temporary access tokens for some other sites in the same file as Pixiv's.
 - Setup downloads the tools from GitHub, and yt-dlp and gallery-dl check GitHub for updates at most once a day.
+- The extension asks GitHub at most once a day whether there is a new version of GrabAny. It sends nothing about you or your downloads.
 
 **Why the extension asks for so much:** it has to work on every site, so it needs access to all sites, their cookies and
 their network addresses. All the code is in this repository if you want to check.

@@ -154,6 +154,7 @@ async function finish(id, m) {
   if (past.size > 30) past.delete(past.keys().next().value);
   toast(tabId, m);
   rest();
+  checkUpdate();
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   const win = tab && (await chrome.windows.get(tab.windowId).catch(() => null));
   if (!tab?.active || !win?.focused)
@@ -235,6 +236,37 @@ async function grab(click, from, id = crypto.randomUUID()) {
   }
 }
 
+// ---------- new versions ----------
+const RELEASES = "https://github.com/ferdidisanti/grabany/releases/";
+const newer = (a, b) => {
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+
+// Asks GitHub for the newest version, at most once a day unless told to. Resolves with it if it is newer than this one.
+async function checkUpdate(now) {
+  const mine = chrome.runtime.getManifest().version;
+  let { update } = await chrome.storage.local.get({ update: { at: 0, version: mine } });
+  let failed = false;
+  if (now || Date.now() - update.at > 24 * 3600_000) {
+    update = { ...update, at: Date.now() };
+    try {
+      const r = await fetch("https://api.github.com/repos/ferdidisanti/grabany/releases/latest", { credentials: "omit", cache: "no-store" });
+      const version = /^v(\d+\.\d+\.\d+)$/.exec((await r.json()).tag_name)?.[1];
+      if (version) update.version = version;
+      else failed = true;
+    } catch { failed = true; } // offline; tomorrow is fine too
+    await chrome.storage.local.set({ update });
+  }
+  const version = newer(update.version, mine) ? update.version : null;
+  chrome.action.setBadgeBackgroundColor({ color: "#2563eb" });
+  chrome.action.setBadgeText({ text: version ? "new" : "" });
+  chrome.action.setTitle({ title: version ? `GrabAny ${version} is out` : "GrabAny" });
+  return { version, failed, url: RELEASES + (version ? "tag/v" + version : "") };
+}
+chrome.runtime.onStartup.addListener(() => checkUpdate());
+
 // ---------- connecting a Pixiv account (see pixiv.go) ----------
 let pixiv = null; // the login in progress: {port, tabId, sent}
 const PIXIV_LOGIN = "https://app-api.pixiv.net/web/v1/login?";
@@ -287,6 +319,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     pickFolder().then((path) => reply({ path }), (e) => reply({ error: e.message }));
     return true;
   }
+  if (msg.type === "update") {
+    checkUpdate(msg.now).then(reply);
+    return true;
+  }
   if (!/^pixiv-(status|connect|disconnect)$/.test(msg.type)) return;
   askPixiv(msg.type).then((m) => {
     reply(m); // the popup is usually closed by the time a login ends
@@ -298,6 +334,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 // Make already-open tabs work right after installing.
 chrome.runtime.onInstalled.addListener(async () => {
+  checkUpdate();
   for (const t of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] }))
     chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js", "drag.js"] }).catch(() => {});
 });

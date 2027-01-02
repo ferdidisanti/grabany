@@ -8,7 +8,7 @@
 - Build it with `bash build.sh`. This also makes the release zip if `zip` is installed. Run the tests with `go test ./...`.
 - Keep the `key` in `extension/manifest.json`. It sets the id of the extension.
 - The README promises what happens with logins, cookies and history. If a change affects that, update the README in the same PR.
-- The version is in `extension/manifest.json`. To make a release, change it and add a `## 1.2.3` part with its notes to `CHANGELOG.md`. After the merge, `.github/workflows/release.yml` runs `scripts/release.sh`, which publishes the zip. To build the zip and the notes without publishing, run `bash scripts/release.sh --dry-run`.
+- The version is in `extension/manifest.json`. To make a release, change it and add a `## 1.2.3` part with its notes to `CHANGELOG.md`. After the merge, `.github/workflows/release.yml` runs `scripts/release.sh`, which publishes the zip. The extension then tells the users about the new version. To build the zip and the notes without publishing, run `bash scripts/release.sh --dry-run`.
 
 ## Workflow
 
