@@ -19,3 +19,21 @@ document.addEventListener("change", () => {
   chrome.storage.sync.set({ ...Object.fromEntries(keys.map((k) => [k, $(k).checked])), button: +$("button").value });
   $("note").textContent = "Saved.";
 });
+
+// Pixiv is the one site that needs a login of its own.
+function showPixiv(m) {
+  const on = m?.state === "connected", off = m?.state === "disconnected";
+  $("pixiv-state").textContent = on ? "Connected. The access token is stored on this PC."
+    : off ? "Not connected. You log in on Pixiv's own page; GrabAny never sees your password, but keeps an access token on this PC."
+    : m?.text || "The GrabAny app didn't answer.";
+  $("pixiv").textContent = on ? "Disconnect Pixiv" : "Connect Pixiv";
+  $("pixiv").dataset.ask = on ? "pixiv-disconnect" : "pixiv-connect";
+  $("pixiv").hidden = $("pixiv").disabled = false;
+}
+const ask = (type) => chrome.runtime.sendMessage({ type }).then(showPixiv, () => showPixiv());
+$("pixiv").addEventListener("click", () => {
+  $("pixiv").disabled = true;
+  $("pixiv-state").textContent = "Working on it…";
+  ask($("pixiv").dataset.ask);
+});
+ask("pixiv-status");

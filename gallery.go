@@ -24,8 +24,10 @@ import (
 
 const maxAlbum = 200 // enough for nearly any post, without copying a whole profile
 
+func galleryCache() string { return filepath.Join(cacheDir(), "gallery-dl.sqlite3") }
+
 func galleryCmd(ctx context.Context, cookies, tmp string, args ...string) *exec.Cmd {
-	base := []string{"--config-ignore", "-o", "cache.file=" + filepath.Join(cacheDir(), "gallery-dl.sqlite3")}
+	base := []string{"--config-ignore", "-o", "cache.file=" + galleryCache()}
 	if cookies != "" {
 		base = append(base, "--cookies", cookies)
 	}
@@ -173,21 +175,23 @@ func rawTail(r []json.RawMessage) (out [][]byte) {
 
 var (
 	idPart = regexp.MustCompile(`[A-Za-z0-9]{6,}`)
-	sizes  = regexp.MustCompile(`^\d+x\d+$`)
+	// Pixiv numbers the pictures of a post: 12345678_p0, 12345678_p1…
+	pagePart = regexp.MustCompile(`\d{6,}_p\d+`)
+	sizes    = regexp.MustCompile(`^\d+x\d+$`)
 )
 
 // pickItem returns the position (from 1) of the clicked picture, or 0.
 func pickItem(items []galleryItem, src string, ratio float64, linked bool) int {
 	// Copies of a picture usually share an ID in their address.
 	if u, err := url.Parse(src); err == nil {
-		for _, id := range idPart.FindAllString(u.Path, -1) {
+		for _, id := range append(pagePart.FindAllString(u.Path, -1), idPart.FindAllString(u.Path, -1)...) {
 			if !strings.ContainsAny(id, "0123456789") || sizes.MatchString(id) {
 				continue
 			}
 			found, count := 0, 0
 			for i, it := range items {
 				name, _ := it.meta["filename"].(string)
-				if strings.Contains(it.url, id) || strings.Contains(name, id) {
+				if hasID(it.url, id) || hasID(name, id) {
 					found, count = i+1, count+1
 				}
 			}
@@ -211,12 +215,23 @@ func pickItem(items []galleryItem, src string, ratio float64, linked bool) int {
 	return 0
 }
 
+// hasID is strings.Contains, except that _p1 isn't found in _p10.
+func hasID(s, id string) bool {
+	_, after, ok := strings.Cut(s, id)
+	return ok && !(pagePart.MatchString(id) && after != "" && after[0] >= '0' && after[0] <= '9')
+}
+
+// animations turns Pixiv's animations, which are a zip of pictures, into videos.
+func animations() []string {
+	return []string{"--ugoira", "mp4", "-o", "ugoira=true", "-O", "ffmpeg-location=" + toolPath("ffmpeg")}
+}
+
 func fetchItem(ctx context.Context, post string, n int, cookies, tmp string) (string, error) {
 	dir, err := os.MkdirTemp(tmp, "original-")
 	if err != nil {
 		return "", err
 	}
-	out, runErr := galleryCmd(ctx, cookies, tmp, "-D", dir, "--windows-filenames", "--range", fmt.Sprint(n), "--", post).CombinedOutput()
+	out, runErr := galleryCmd(ctx, cookies, tmp, append(animations(), "-D", dir, "--windows-filenames", "--range", fmt.Sprint(n), "--", post)...).CombinedOutput()
 	files, _ := os.ReadDir(dir)
 	if runErr != nil || len(files) != 1 {
 		return "", fmt.Errorf("%d files, %v: %.300s", len(files), runErr, out)
@@ -248,6 +263,7 @@ func saveAlbum(ctx context.Context, req *Request, a Attempt, cookies, tmp string
 		}
 		name := albumName(post)
 		dir := filepath.Join(downloadsDir(), name)
+		postReason := ""
 		for _, c := range []string{"", cookies} {
 			saved, had, errText := runAlbum(ctx, post, dir, c, tmp, func(n int) {
 				status("work", "Saving album…", fmt.Sprintf("%d saved", n))
@@ -275,11 +291,14 @@ func saveAlbum(ctx context.Context, req *Request, a Attempt, cookies, tmp string
 			os.Remove(dir) // only if empty
 			log.Printf("album %s (login=%v): %s", post, c != "", errText)
 			if errText != "" {
-				reason = errText
+				postReason = errText
 			}
 			if cookies == "" || errText == "" {
 				break
 			}
+		}
+		if reason == "" { // the clicked post comes first, so its reason counts most
+			reason = postReason
 		}
 	}
 	if reason == "" {
@@ -290,8 +309,8 @@ func saveAlbum(ctx context.Context, req *Request, a Attempt, cookies, tmp string
 
 // runAlbum returns how many files it saved and how many were there already.
 func runAlbum(ctx context.Context, post, dir, cookies, tmp string, progress func(int)) (saved, had int, errText string) {
-	cmd := galleryCmd(ctx, cookies, tmp, "-D", dir, "--windows-filenames",
-		"--range", fmt.Sprintf("1-%d", maxAlbum), "--sleep", "0.2-0.5", "--", post)
+	cmd := galleryCmd(ctx, cookies, tmp, append(animations(), "-D", dir, "--windows-filenames",
+		"--range", fmt.Sprintf("1-%d", maxAlbum), "--sleep", "0.2-0.5", "--", post)...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return 0, 0, err.Error()
@@ -325,6 +344,9 @@ func galleryError(stderr string) string {
 		if line = strings.TrimSpace(line); galleryErrPrefix.MatchString(line) {
 			out = galleryErrPrefix.ReplaceAllString(line, "")
 		}
+	}
+	if strings.Contains(stderr, "oauth:pixiv") || strings.Contains(stderr, "Invalid refresh token") {
+		return "Pixiv needs its own login. Click the GrabAny icon in the browser toolbar, then Connect Pixiv."
 	}
 	for _, word := range []string{"AuthRequired", "AuthenticationError", "LoginError", "login", "'401", "'403"} {
 		if strings.Contains(out, word) {

@@ -49,11 +49,12 @@ type Request struct {
 	Attempts  []Attempt `json:"attempts"`
 	Cookies   []Cookie  `json:"cookies"`
 	UserAgent string    `json:"userAgent"`
+	Code      string    `json:"code"` // for "pixiv-code"
 }
 
 type Status struct {
 	ID      string   `json:"id"`
-	State   string   `json:"state"` // work, done, error
+	State   string   `json:"state"` // work, done, error; for Pixiv: open, connected, disconnected, error
 	Title   string   `json:"title,omitempty"`
 	Text    string   `json:"text"`
 	Percent *float64 `json:"percent,omitempty"`
@@ -91,13 +92,21 @@ func runHost(in io.Reader, out io.Writer) {
 	var jobsMu sync.Mutex
 	jobs := map[string]context.CancelFunc{}
 	var wg sync.WaitGroup
+	pixivCodes := make(chan string, 1)
 	for {
 		req, err := readMessage(in)
 		if err != nil {
 			break // browser closed the connection
 		}
 		switch req.Type {
-		case "grab":
+		case "pixiv-status":
+			send(Status{ID: req.ID, State: pixivState()})
+		case "pixiv-code":
+			select {
+			case pixivCodes <- req.Code:
+			default:
+			}
+		case "grab", "pixiv-connect", "pixiv-disconnect":
 			ctx, cancel := context.WithCancel(context.Background())
 			jobsMu.Lock()
 			jobs[req.ID] = cancel
@@ -106,7 +115,14 @@ func runHost(in io.Reader, out io.Writer) {
 			go func() {
 				defer wg.Done()
 				defer cancel()
-				grab(ctx, req, send)
+				switch req.Type {
+				case "grab":
+					grab(ctx, req, send)
+				case "pixiv-connect":
+					pixivConnect(ctx, req.ID, pixivCodes, send)
+				case "pixiv-disconnect":
+					pixivDisconnect(req.ID, send)
+				}
 				jobsMu.Lock()
 				delete(jobs, req.ID)
 				jobsMu.Unlock()

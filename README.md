@@ -28,6 +28,7 @@ Browsers don't let programs remove extensions, so take GrabAny off `chrome://ext
   gallery-dl finds the original.
 - **Albums:** add **Shift** to the hotkey to save every picture in a post into its own folder in Downloads
   (up to 200). This works on the sites gallery-dl supports; some need you to be logged in.
+- **Animations on Pixiv** are saved as MP4.
 - **GIFs:** a real GIF is saved as `.gif`. Many sites (X, Reddit) show "GIFs" that are really short videos;
   those are saved as MP4.
 - **Video thumbnails:** the video, not the thumbnail picture.
@@ -41,13 +42,61 @@ Browsers don't let programs remove extensions, so take GrabAny off `chrome://ext
 
 Closing the browser stops downloads in progress. Only download what you have the right to.
 
+## Your logins and cookies
+
+Some posts can only be seen when you're logged in. GrabAny can download those by borrowing the login your browser
+already has. This is exactly what happens.
+
+**What is read**
+
+- On each GrabAny click, and only then, the extension reads your browser's cookies for the addresses involved: the
+  page, the link you clicked, and the video or image files. Login cookies are included. Whoever holds these can act as you on that
+  site, so they are as sensitive as a password.
+- It hands them to `GrabAny.exe` on your PC on **every** click, even if they turn out not to be needed.
+- GrabAny doesn't read or ask for your passwords.
+
+**What they are used for**
+
+- The download is first tried **without** your cookies. Only if that fails is it tried again with them.
+- They are then used by GrabAny, yt-dlp or gallery-dl, and sent to the site they belong to. That site sees the download
+  as coming from your account. Saving a lot in a short time could get an account limited.
+- They are not sent to the makers of GrabAny. There is no GrabAny server, no tracking and no statistics.
+
+**Where they are kept**
+
+- In a temporary file in `%LOCALAPPDATA%\GrabAny\partial`, not encrypted, deleted when the download ends. If the PC crashes or
+  loses power in the middle, the file stays until GrabAny is used again at least two days later. You can delete
+  the folder yourself at any time.
+
+**Pixiv**
+
+Pixiv is the one site where gallery-dl can't use the browser's login. To save originals and albums there, click the GrabAny
+icon in the toolbar and choose **Connect Pixiv**.
+
+- You log in on Pixiv's own page. Pixiv returns a one-time code, which GrabAny passes to gallery-dl to get an access token.
+- gallery-dl does this the way Pixiv's Android app does. It isn't an official Pixiv feature, so Pixiv
+  could block it or object to it.
+- The token gives access to your Pixiv account. It is stored on your PC, not encrypted, in
+  `%LOCALAPPDATA%\GrabAny\cache\gallery-dl.sqlite3`, and stays there until you remove it. It is only sent to Pixiv.
+- **Disconnect Pixiv** in the same place, or uninstalling GrabAny, deletes that file from your PC. It doesn't log you out on Pixiv's side.
+
+**What else is stored or sent**
+
+- `%LOCALAPPDATA%\GrabAny\log.txt` lists the addresses of downloads that failed, including from incognito windows if you
+  allowed GrabAny there. It holds no cookies or tokens. Look through it before sharing it.
+- The extension remembers the addresses of videos each tab loads, until the tab or the browser is closed.
+- gallery-dl may keep temporary access tokens for some other sites in the same file as Pixiv's.
+- Setup downloads the tools from GitHub, and yt-dlp and gallery-dl check GitHub for updates at most once a day.
+
+**Why the extension asks for so much:** it has to work on every site, so it needs access to all sites, their cookies and
+their network addresses. All the code is in this repository if you want to check.
+
 ## How it works
 
 The app downloads images itself. For videos, the extension finds the clicked one: the post's own link, the file, or the stream the page loaded.
 It passes that to `GrabAny.exe`, which runs yt-dlp or, for
 picture sites, gallery-dl. If a site refuses, it retries with your browser's
-cookies for that site, kept in a temporary file that is deleted afterwards. Nothing is sent anywhere
-except to the sites being downloaded from. Both update themselves at most once a day.
+cookies (see [Your logins and cookies](#your-logins-and-cookies)).
 
 - Something failing? See `%LOCALAPPDATA%\GrabAny\log.txt`.
 - Build from source: install Go and run `build.sh`. It also makes the release zip if `zip` is installed.

@@ -6,6 +6,8 @@
   body { font: 14px/1.5 "Segoe UI", system-ui, sans-serif; width: 270px; margin: 16px }
   h1 { font-size: 16px; margin: 0 0 8px }
   label { display: block; margin: 6px 0 }
+  #pixiv-title { margin-top: 20px }
+  #pixiv { margin-top: 8px }
   p { margin: 12px 0 0; opacity: .75 }
 </style>
 <h1>Download hotkey</h1>
@@ -19,4 +21,7 @@
 </select></label>
 <p id="album"></p>
 <p id="note">Videos, images and GIFs are saved to your Downloads folder.</p>
+<h1 id="pixiv-title">Pixiv account</h1>
+<p id="pixiv-state">Checking…</p>
+<button id="pixiv" hidden></button>
 <script src="options.js"></script>
