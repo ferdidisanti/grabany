@@ -61,6 +61,28 @@
   </section>
 
   <section>
+    <h2><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>Videos</h2>
+    <div class="card">
+      <label class="row line">
+        <span>Quality</span>
+        <select id="quality">
+          <option value="best">Best there is</option>
+          <option value="2160">Up to 4K</option>
+          <option value="1440">Up to 1440p</option>
+          <option value="1080">Up to 1080p</option>
+          <option value="720">Up to 720p</option>
+          <option value="480">Up to 480p</option>
+          <option value="sound">Only the sound (MP3)</option>
+        </select>
+      </label>
+      <label class="row switch">
+        <span><b>Add subtitles</b><small>In your browser's languages, if the site has them.</small></span>
+        <input type="checkbox" id="subtitles" role="switch"><i></i>
+      </label>
+    </div>
+  </section>
+
+  <section>
     <h2><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-9 9"/></svg>Pictures</h2>
     <label class="card pad line switch">
       <span><b>Look for the original</b><small id="originals-note"></small></span>

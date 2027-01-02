@@ -270,12 +270,13 @@ async function grab(click, from, id = crypto.randomUUID()) {
       toast(tabId, { id, state: "work", title: "Working on it…", text: "" });
     }
     const seen = (await loadMedia())[tabId] || [];
-    const { originals, history } = await chrome.storage.sync.get({ originals: true, history: true });
+    const { originals, history, quality, subtitles } = await chrome.storage.sync.get({ originals: true, history: true, quality: "best", subtitles: false });
+    const video = { maxHeight: +quality || 0, audio: quality === "sound", subtitles: subtitles ? navigator.languages : [] };
     const attempts = plan(click, seen, from.url, from.frameId, originals);
     if (!attempts.length) return finish(id, { id, state: "error", title: "Nothing here", text: "GrabAny couldn't find a video, image or GIF at that spot." });
     if (!jobs.has(id)) return; // cancelled meanwhile
     jobs.get(id).urls = attempts.flatMap((a) => a.urls || a.url).filter((u) => /^https?:/i.test(u));
-    connect().postMessage({ type: "grab", id, dir, attempts, history, again: click.again, private: from.private, source: click.source, userAgent: navigator.userAgent });
+    connect().postMessage({ type: "grab", id, dir, attempts, ...video, history, again: click.again, private: from.private, source: click.source, userAgent: navigator.userAgent });
   } catch (e) {
     finish(id, { id, state: "error", title: "Download failed", text: String(e.message || e), actions: ["retry"] });
   }

@@ -16,6 +16,16 @@ import (
 
 // keysOf names what was clicked, so that it is recognised the next time.
 func keysOf(req *Request) []string {
+	keys := thingsOf(req)
+	if req.Audio && !hasImage(req) {
+		for i := range keys {
+			keys[i] += " sound" // not the same as having the video
+		}
+	}
+	return keys
+}
+
+func thingsOf(req *Request) []string {
 	var keys []string
 	for _, a := range req.Attempts {
 		if a.Kind != "image" {

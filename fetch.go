@@ -45,10 +45,11 @@ var (
 )
 
 type fetcher struct {
-	header   http.Header
-	client   *http.Client
-	check    func(first []byte) error // looks at the start of the file; an error stops the download
-	progress func(done, total int64)  // total is 0 if unknown
+	maxHeight float64 // for streams
+	header    http.Header
+	client    *http.Client
+	check     func(first []byte) error // looks at the start of the file; an error stops the download
+	progress  func(done, total int64)  // total is 0 if unknown
 }
 
 func newFetcher(t *http.Transport, jar http.CookieJar, userAgent, referer string) *fetcher {

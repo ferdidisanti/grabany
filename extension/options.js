@@ -14,9 +14,10 @@ paint();
 darkMode.addEventListener("change", paint);
 
 // ---------- hotkey, dragging and appearance ----------
-chrome.storage.sync.get({ ctrl: true, alt: true, shift: false, button: 2, drag: "popup", theme: "system", originals: true, logins: true, ask: false }).then((v) => {
+chrome.storage.sync.get({ ctrl: true, alt: true, shift: false, button: 2, drag: "popup", theme: "system", originals: true, logins: true, ask: false, quality: "best", subtitles: false }).then((v) => {
   keys.forEach((k) => ($(k).checked = v[k]));
   $("button").value = v.button;
+  $("quality").value = v.quality;
   for (const name of ["drag", "theme"]) {
     const el = document.querySelector(`[name="${name}"][value="${v[name]}"]`);
     if (el) el.checked = true;
@@ -27,7 +28,7 @@ chrome.storage.sync.get({ ctrl: true, alt: true, shift: false, button: 2, drag: 
   paint();
 });
 
-const switches = ["originals", "logins", "ask"];
+const switches = ["originals", "logins", "ask", "subtitles"];
 function notes() {
   $("originals-note").textContent = $("originals").checked
     ? "Saves the picture at once, then replaces it if a larger one is found."
@@ -59,6 +60,7 @@ document.addEventListener("change", (e) => {
     paint();
     return chrome.storage.sync.set({ [el.name]: el.value });
   }
+  if (el.id === "quality") return chrome.storage.sync.set({ quality: el.value });
   if (switches.includes(el.id)) {
     notes();
     return chrome.storage.sync.set({ [el.id]: el.checked });
