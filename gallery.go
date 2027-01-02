@@ -22,6 +22,9 @@ import (
 	"unicode"
 )
 
+// How long to look for a picture's original before saving the one on screen.
+const searchTime = 20 * time.Second
+
 const maxAlbum = 200 // enough for nearly any post, without copying a whole profile
 
 func galleryCache() string { return filepath.Join(cacheDir(), "gallery-dl.sqlite3") }
@@ -118,12 +121,14 @@ type galleryItem struct {
 // saveOriginal finds the clicked picture in the post it belongs to and saves
 // the original. It returns "" if it can't be sure which picture was meant.
 func saveOriginal(ctx context.Context, dir string, a Attempt, cookies, tmp string) string {
+	search, cancel := context.WithTimeout(ctx, searchTime)
+	defer cancel()
 	for _, post := range a.URLs {
 		if !gallerySite(ctx, post) {
 			continue
 		}
 		for _, c := range []string{"", cookies} {
-			items, err := listGallery(ctx, post, c, tmp)
+			items, err := listGallery(search, post, c, tmp)
 			if n := pickItem(items, a.Src, a.Ratio, post == a.Link); n > 0 {
 				if path, err := fetchItem(ctx, dir, post, n, c, tmp); err == nil {
 					return path
@@ -131,7 +136,11 @@ func saveOriginal(ctx context.Context, dir string, a Attempt, cookies, tmp strin
 					log.Printf("gallery-dl %s: %v", post, err)
 				}
 			}
-			if ctx.Err() != nil || cookies == "" || err == nil {
+			if search.Err() != nil {
+				log.Printf("gallery-dl %s: stopped looking", post)
+				return ""
+			}
+			if cookies == "" || err == nil {
 				break // a login wouldn't change this
 			}
 		}
@@ -140,9 +149,7 @@ func saveOriginal(ctx context.Context, dir string, a Attempt, cookies, tmp strin
 }
 
 func listGallery(ctx context.Context, post, cookies, tmp string) ([]galleryItem, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	out, runErr := galleryCmd(ctx, cookies, tmp, "-j", "--range", "1-50", "--", post).Output()
+	out, runErr := galleryCmd(ctx, cookies, tmp, "-j", "-R", "1", "--http-timeout", "10", "--range", "1-50", "--", post).Output()
 	var rows [][]json.RawMessage
 	if err := json.Unmarshal(out, &rows); err != nil {
 		return nil, errors.Join(runErr, err)

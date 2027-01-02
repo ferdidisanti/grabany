@@ -174,6 +174,7 @@
     const known = link && siteOf(new URL(link).hostname);
     return {
       urls: [...new Set(urls)],
+      shown: [...new Set(urls)].indexOf(src), // which of them is on screen
       name: el.alt || document.title,
       looksVideo: !toFile && !known && (play || !!time || worded),
       tryLink: !!link && !toFile && !known,
