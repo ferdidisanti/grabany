@@ -26,7 +26,8 @@ Browsers don't let programs remove extensions, so take GrabAny off `chrome://ext
 
 - **Videos:** the best quality available, usually MP4.
 - **Images:** the original file, in full size where the site offers it. On hundreds of image sites,
-  gallery-dl finds the original.
+  gallery-dl finds the original. Looking for it can take a few seconds: to save pictures as you see them, right away,
+  turn off **Look for the original** in the toolbar popup.
 - **Albums:** add **Shift** to the hotkey to save every picture in a post into its own folder in Downloads
   (up to 200). This works on the sites gallery-dl supports; some need you to be logged in.
 - **Animations on Pixiv** are saved as MP4.

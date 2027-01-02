@@ -14,16 +14,24 @@ paint();
 darkMode.addEventListener("change", paint);
 
 // ---------- hotkey, dragging and appearance ----------
-chrome.storage.sync.get({ ctrl: true, alt: true, shift: false, button: 2, drag: "popup", theme: "system" }).then((v) => {
+chrome.storage.sync.get({ ctrl: true, alt: true, shift: false, button: 2, drag: "popup", theme: "system", originals: true }).then((v) => {
   keys.forEach((k) => ($(k).checked = v[k]));
   $("button").value = v.button;
   for (const name of ["drag", "theme"]) {
     const el = document.querySelector(`[name="${name}"][value="${v[name]}"]`);
     if (el) el.checked = true;
   }
+  $("originals").checked = v.originals;
+  originalsNote();
   album();
   paint();
 });
+
+function originalsNote() {
+  $("originals-note").textContent = $("originals").checked
+    ? "Saves the full-size picture where it can be found. This can take a few seconds."
+    : "Saves the picture as you see it, right away.";
+}
 
 // Album saving is the hotkey with Shift switched the other way.
 function album() {
@@ -43,6 +51,10 @@ document.addEventListener("change", (e) => {
   if (el.name === "drag" || el.name === "theme") {
     paint();
     return chrome.storage.sync.set({ [el.name]: el.value });
+  }
+  if (el.id === "originals") {
+    originalsNote();
+    return chrome.storage.sync.set({ originals: el.checked });
   }
   if (keys.includes(el.id) && !keys.some((k) => $(k).checked)) {
     el.checked = true; // without a key, every click would download

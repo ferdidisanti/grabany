@@ -40,7 +40,7 @@ chrome.webRequest.onHeadersReceived.addListener(async (d) => {
 chrome.tabs.onRemoved.addListener(async (id) => { delete (await loadMedia())[id]; saveMedia(); });
 
 // ---------- turning a click into things to try, best first ----------
-function plan(c, seen, topUrl, frameId) {
+function plan(c, seen, topUrl, frameId, originals) {
   const out = [];
   const referer = /^https?:/.test(c.frameUrl) ? c.frameUrl : topUrl;
   const add = (url, kind, extra) => {
@@ -52,9 +52,11 @@ function plan(c, seen, topUrl, frameId) {
     // A thumbnail stands for its video; otherwise the picture itself is wanted.
     if (c.permalink) add(c.permalink, "page", { single: true });
     else if (c.image.looksVideo) add(c.link || c.frameUrl, "page", { single: true });
-    else if (c.image.tryLink) add(c.link, "site", { single: true });
-    if (c.image.gallery) out.push({ kind: "gallery", url: "", ...c.image.gallery });
-    out.push({ kind: "image", url: "", urls: c.image.urls, name: c.image.name, referer });
+    else if (c.image.tryLink && originals) add(c.link, "site", { single: true });
+    if (c.image.gallery && originals) out.push({ kind: "gallery", url: "", ...c.image.gallery });
+    // Without looking for originals: what is on screen, the rest only if that fails.
+    const urls = originals ? c.image.urls : [c.image.urls[c.image.shown], ...c.image.urls.filter((_, i) => i !== c.image.shown)];
+    out.push({ kind: "image", url: "", urls, name: c.image.name, referer });
     return out;
   }
   if (c.isGif) add(c.direct, "direct"); // a post can hold several; this is the clicked one
@@ -184,7 +186,8 @@ async function grab(click, sender) {
       toast(tabId, { id, state: "work", title: "Working on it…", text: "" });
     }
     const seen = (await loadMedia())[tabId] || [];
-    const attempts = plan(click, seen, sender.tab.url, sender.frameId);
+    const { originals } = await chrome.storage.sync.get({ originals: true });
+    const attempts = plan(click, seen, sender.tab.url, sender.frameId, originals);
     if (!attempts.length) return finish(id, { id, state: "error", title: "Nothing here", text: "GrabAny couldn't find a video, image or GIF at that spot." });
     const cookies = await cookiesFor(attempts.flatMap((a) => a.urls || a.url).filter((u) => /^https?:/i.test(u)), tabId);
     if (!jobs.has(id)) return; // cancelled meanwhile
