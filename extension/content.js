@@ -11,6 +11,8 @@
 
   // ---------- hotkey ----------
   let swallowUntil = 0;
+  const ours = new WeakSet(); // our own buttons and panels, which those clicks are for
+  const at = {}; // where the hotkey was used
   let box; // the progress message, if shown: {host, root}
   // "one" for the hotkey, "album" for the hotkey with Shift added (or left out, if it has Shift).
   const wanted = (e) => {
@@ -39,13 +41,14 @@
     // Cancelling pointerdown normally prevents mousedown; if both arrive, act once.
     if (e.type === "mousedown" && Date.now() < swallowUntil) return;
     swallowUntil = Date.now() + 1500;
+    Object.assign(at, { x: e.clientX, y: e.clientY });
     const found = inspect(e, want === "album");
     inlineBlobs(found.image).then(() => chrome.runtime.sendMessage({ type: "grab", ...found })).catch(() => {});
   }
   for (const t of ["pointerdown", "mousedown"]) window.addEventListener(t, onDown, true);
   for (const t of ["pointerup", "mouseup", "click", "auxclick", "contextmenu"])
     window.addEventListener(t, (e) => {
-      if (e.isTrusted && Date.now() < swallowUntil && e.target !== box?.host) kill(e); // but not on our own buttons
+      if (e.isTrusted && Date.now() < swallowUntil && !ours.has(e.target)) kill(e);
     }, true);
 
   // ---------- finding the video ----------
@@ -309,16 +312,17 @@
   }
 
   // For drag.js, which runs in the same frame.
-  globalThis.grabany = { warm, inspect, picked: () => picked, inlineBlobs, stackAt, pictureAt, parentOf };
+  globalThis.grabany = { ours, at, warm, inspect, picked: () => picked, inlineBlobs, stackAt, pictureAt, parentOf };
 
   // ---------- progress toast (top frame only) ----------
   if (window !== window.top) return;
-  const ACTIONS = { open: "Open", show: "Show in folder", undo: "Undo", retry: "Try again" };
+  const ACTIONS = { open: "Open", show: "Show in folder", move: "Move", undo: "Undo", retry: "Try again" };
   const toasts = new Map();
 
   function container() {
     if (box?.host.isConnected) return box;
     const host = document.createElement("div");
+    ours.add(host);
     host.style.cssText = "all:initial;position:fixed;inset:auto 16px 16px auto;margin:0;padding:0;border:0;background:none;overflow:visible;z-index:2147483647";
     host.popover = "manual";
     const root = host.attachShadow({ mode: "closed" });

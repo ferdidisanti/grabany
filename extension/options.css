@@ -35,7 +35,7 @@ select { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--line);
 /* folders */
 .row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer }
 .row:hover { background: var(--tint) }
-#add { border-bottom: 0 }
+#add + .row { border-bottom: 0 }
 .folder { position: relative }
 .folder label { padding-right: 44px }
 .folder div { min-width: 0; flex: 1 }

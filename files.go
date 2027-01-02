@@ -19,7 +19,7 @@ func isMedia(path string) bool {
 	return slices.Contains(mediaFiles, strings.ToLower(filepath.Ext(path)))
 }
 
-// fileAction carries out a button: open, show or undo.
+// fileAction carries out a button: open, show, undo or move.
 func fileAction(req *Request) Status {
 	s := Status{ID: req.ID, State: "note"}
 	st, err := os.Stat(req.Path)
@@ -48,11 +48,46 @@ func fileAction(req *Request) Status {
 			return s
 		}
 	}
+	if req.Type == "move" {
+		if st.IsDir() || !isMedia(req.Path) {
+			err = errors.New("Only single files can be moved.")
+		} else if err = checkDir(req); err == nil {
+			s.Path = req.Path
+			if !sameDir(filepath.Dir(req.Path), saveDir(req)) {
+				s.Path, err = moveFile(req.Path, saveDir(req))
+			}
+			if err == nil {
+				s.Title, s.Text, s.Actions = "Moved to "+dirName(req), filepath.Base(s.Path), fileButtons
+				return s
+			}
+		}
+	}
 	if err != nil {
+		s.Path = ""
 		s.Title, s.Text = "That didn't work", err.Error()
 		return s
 	}
 	return Status{}
+}
+
+var fileButtons = []string{"open", "show", "move", "undo"}
+
+// moveFile moves a file to another folder, under a new name if its own is taken there.
+func moveFile(path, dir string) (string, error) {
+	ext := filepath.Ext(path)
+	dst, f, err := newFile(dir, strings.TrimSuffix(filepath.Base(path), ext), ext)
+	if err != nil {
+		return "", err
+	}
+	f.Close()
+	if os.Rename(path, dst) == nil { // over the empty file just made
+		return dst, nil
+	}
+	if err := copyFile(path, dst); err != nil { // another drive
+		os.Remove(dst)
+		return "", err
+	}
+	return dst, os.Remove(path)
 }
 
 // filesIn is used to tell a new file from one that was there already.
