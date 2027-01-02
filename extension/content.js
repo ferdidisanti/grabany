@@ -330,7 +330,7 @@
 
   // ---------- progress toast (top frame only) ----------
   if (window !== window.top) return;
-  const ACTIONS = { open: "Open", show: "Show in folder", move: "Move", undo: "Undo", retry: "Try again" };
+  const ACTIONS = { again: "Save again", open: "Open", show: "Show in folder", move: "Move", undo: "Undo", retry: "Try again" };
   const toasts = new Map();
 
   function container() {
@@ -348,7 +348,7 @@
       .s{color:#b6bac3;margin-top:2px;overflow-wrap:anywhere}
       .b{height:4px;margin-top:8px;border-radius:2px;background:#363a43;overflow:hidden}
       .f{height:100%;width:0;background:#5b8def;transition:width .2s}
-      .done .f,.saved .f{background:#3fb871;width:100%}.error .b{display:none}
+      .done .f,.saved .f{background:#3fb871;width:100%}.error .b,.have .b{display:none}
       button{border:0;border-radius:6px;background:none;color:#b6bac3;cursor:pointer}
       button:hover{background:#363a43;color:#fff}
       button:focus-visible{outline:2px solid #5b8def}
@@ -390,9 +390,9 @@
     if (m.percent != null) t.fill.style.width = m.percent + "%";
     t.el.classList.toggle("saved", m.state === "saved");
     clearTimeout(t.timer);
-    t.final = /^(done|error|note)$/.test(m.state);
+    t.final = /^(done|have|error|note)$/.test(m.state);
     t.x.title = t.final ? "Close" : "Cancel";
-    if (m.state !== "note") for (const s of ["done", "error"]) t.el.classList.toggle(s, m.state === s);
+    if (m.state !== "note") for (const s of ["done", "have", "error"]) t.el.classList.toggle(s, m.state === s);
     if (!t.final && m.percent == null && m.state === "work" && t.acts.childElementCount) t.fill.style.width = 0; // trying again
     t.acts.replaceChildren(...(m.actions || []).filter((a) => a in ACTIONS).map((a) => {
       const b = document.createElement("button");
@@ -402,7 +402,7 @@
       });
       return b;
     }));
-    if (t.final && !t.el.matches(":hover")) t.timer = setTimeout(() => close(m.id), m.state === "error" ? 15000 : 8000);
+    if (t.final && !t.el.matches(":hover")) t.timer = setTimeout(() => close(m.id), m.state === "error" || m.state === "have" ? 15000 : 8000);
   }
   function close(id) {
     toasts.get(id)?.el.remove();

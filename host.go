@@ -57,6 +57,7 @@ type Request struct {
 	Source  Source `json:"source"`
 	History bool   `json:"history"` // keep it in the list
 	Private bool   `json:"private"` // from a private window: never in the list
+	Again   bool   `json:"again"`   // even if it was saved before
 	Query   string `json:"query"`   // for "history"
 	Skip    int    `json:"skip"`
 
@@ -65,12 +66,12 @@ type Request struct {
 
 type Status struct {
 	ID      string   `json:"id"`
-	State   string   `json:"state"` // work, login (send cookies, if allowed), saved (but still looking for better), done, error, note (the answer to a button); for Pixiv: open, connected, disconnected, error; "folder" with the path in Text
+	State   string   `json:"state"` // work, login (send cookies, if allowed), saved (but still looking for better), done, have (saved before), error, note (the answer to a button); for Pixiv: open, connected, disconnected, error; "folder" with the path in Text
 	Title   string   `json:"title,omitempty"`
 	Text    string   `json:"text"`
 	Percent *float64 `json:"percent,omitempty"`
 	Path    string   `json:"path,omitempty"`    // what was saved
-	Actions []string `json:"actions,omitempty"` // buttons to offer: open, show, move, undo, retry
+	Actions []string `json:"actions,omitempty"` // buttons to offer: again, open, show, move, undo, retry
 	Items   []Entry  `json:"items,omitempty"`   // for "history"
 	More    bool     `json:"more,omitempty"`
 }

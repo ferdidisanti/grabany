@@ -96,6 +96,9 @@ Click the GrabAny icon in the toolbar to add folders, for example one for each p
 **Downloads** in the toolbar popup lists everything you saved, with the page it came from, its title and author. Search by any of
 these, open the file, or go back to the page. The list stays on your PC; you can clear it or switch it off at the bottom of that page.
 
+If you save something you already have, GrabAny says so and asks whether you want it again. It recognises pictures by their content too,
+so it also notices one you saved from another site. This uses the list, so it stops working if you switch that off.
+
 ## What it can't download
 
 - Copy-protected (DRM) video: Netflix, Disney+, Prime Video, Spotify and similar.

@@ -34,7 +34,9 @@ type Entry struct {
 	Path  string `json:"path,omitempty"`
 	Files int    `json:"files,omitempty"` // for an album, where Path is its folder
 	Source
-	Missing bool `json:"missing,omitempty"` // only in answers: the file isn't there anymore
+	Keys    []string `json:"keys,omitempty"` // see duplicate.go
+	Hash    string   `json:"hash,omitempty"`
+	Missing bool     `json:"missing,omitempty"` // only in answers: the file isn't there anymore
 
 	// Later lines can change an earlier one: the file that was at Was is now at Path, or Gone.
 	Was  string `json:"was,omitempty"`
@@ -76,7 +78,11 @@ func record(req *Request, path string, files int, found Source) {
 	if found.Author != "" {
 		s.Author = found.Author
 	}
-	addHistory(Entry{ID: rand.Text()[:12], Time: time.Now().Unix(), Path: path, Files: files, Source: s})
+	e := Entry{ID: rand.Text()[:12], Time: time.Now().Unix(), Path: path, Files: files, Source: s}
+	if files == 0 {
+		e.Keys, e.Hash = keysOf(req), pictureHash(path)
+	}
+	addHistory(e)
 }
 
 // readHistory returns the list, oldest first.
@@ -153,6 +159,7 @@ func searchHistory(query string, skip int) (found []Entry, more bool) {
 		if len(found) == page {
 			return found, true
 		}
+		e.Keys, e.Hash = nil, ""
 		_, err := os.Stat(e.Path)
 		e.Missing = err != nil
 		found = append(found, e)
