@@ -3,6 +3,7 @@
 // The same program is used in these ways:
 //   - double-clicked: installs itself (see install.go)
 //   - started by the browser: receives clicks from the extension (see host.go)
+//   - "continue": finishes downloads after the browser was closed (see jobs.go)
 //   - started by yt-dlp under the name "curl": downloads a file quickly (see fetch.go)
 //   - "uninstall", or renamed to "Uninstall ...exe": removes everything (see uninstall.go)
 package main
@@ -37,6 +38,8 @@ func main() {
 			os.Exit(1)
 		}
 		runHost(os.Stdin, os.Stdout)
+	case arg == "continue":
+		continueJobs()
 	case arg == "update":
 		updateTools()
 	case arg == "uninstall":

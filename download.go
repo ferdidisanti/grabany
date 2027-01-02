@@ -33,7 +33,7 @@ func cacheDir() string { return filepath.Join(homeDir(), "cache") }
 
 func partialDir() string { return filepath.Join(homeDir(), "partial") }
 
-// cleanPartial removes what downloads left behind if the browser was closed on them.
+// cleanPartial removes what downloads left behind, except those that can go on (see jobs.go).
 func cleanPartial() {
 	os.MkdirAll(partialDir(), 0o755)
 	old, _ := os.ReadDir(partialDir())
@@ -41,8 +41,16 @@ func cleanPartial() {
 		dir := filepath.Join(partialDir(), d.Name())
 		if strings.HasPrefix(d.Name(), "job-") {
 			// A lock can only be had if the program that made the folder is gone.
-			if f, err := lockFile(filepath.Join(dir, "lock")); err == nil {
-				f.Close()
+			f, err := lockFile(filepath.Join(dir, "lock"))
+			if err != nil {
+				continue
+			}
+			dropCookies(dir)
+			_, err = os.Stat(filepath.Join(dir, "job.json"))
+			s := readState(dir)
+			info, _ := os.Stat(filepath.Join(dir, "state.json"))
+			f.Close()
+			if err != nil || s.State == "saved" || s.State == "failed" && info != nil && time.Since(info.ModTime()) > keepFailed {
 				os.RemoveAll(dir)
 			}
 		} else if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > 48*time.Hour {
@@ -79,8 +87,9 @@ func updateTools() {
 	cmd.Run()
 }
 
-// grab works through the attempts until one produces a file.
-func grab(ctx context.Context, req *Request, send func(Status)) {
+// grab works through the attempts until one produces a file. Unfinished files are kept in
+// partial, out of the folder they are meant for.
+func grab(ctx context.Context, req *Request, partial string, send func(Status)) {
 	fail := func(text string) {
 		send(Status{ID: req.ID, State: "error", Title: "Download failed", Text: text, Actions: []string{"retry"}})
 	}
@@ -97,17 +106,6 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 	if s, yes := already(req); yes {
 		send(s)
 		return
-	}
-
-	// Unfinished files stay out of the folder they are meant for.
-	partial, err := os.MkdirTemp(partialDir(), "job-")
-	if err != nil {
-		fail("Can't create a temporary folder: " + err.Error())
-		return
-	}
-	defer os.RemoveAll(partial)
-	if lock, err := lockFile(filepath.Join(partial, "lock")); err == nil {
-		defer lock.Close()
 	}
 
 	before := filesIn(saveDir(req))
@@ -185,7 +183,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 	defer func() {
 		if early != nil {
 			early.cancel()
-			<-early.finished // it writes into the folder that is about to be deleted
+			<-early.finished // it writes into the folder that may be about to be deleted
 		}
 	}()
 

@@ -100,6 +100,14 @@ these, open the file, or go back to the page. The list stays on your PC; you can
 If you save something you already have, GrabAny says so and asks whether you want it again. It recognises pictures by their content too,
 so it also notices one you saved from another site. This uses the list, so it stops working if you switch that off.
 
+## Long downloads
+
+You can close the browser: GrabAny finishes the download on its own. If the PC is switched off, it goes on the next time you open
+the browser, with the part it already has if the site allows that. Downloads that need your login wait for the browser too.
+
+**Downloads** in the popup shows what is still going on, where you can pause, resume, try again or cancel.
+Downloads from private windows are not written down anywhere, so those do stop when you close the browser.
+
 ## What it can't download
 
 - Copy-protected (DRM) video: Netflix, Disney+, Prime Video, Spotify and similar.
@@ -107,7 +115,7 @@ so it also notices one you saved from another site. This uses the list, so it st
 - Videos outside the browser, and on the browser's own pages.
 - Firefox isn't supported.
 
-Closing the browser stops downloads in progress. Only download what you have the right to.
+Only download what you have the right to.
 
 ## Dragging
 
@@ -140,7 +148,7 @@ already has. This is exactly what happens.
 
 **Where they are kept**
 
-- In a temporary file in the `partial` folder, not encrypted, deleted when the download ends. If the PC crashes or
+- In a temporary file in the `partial` folder, not encrypted, deleted when the download ends, is paused, or the browser is closed. If the PC crashes or
   loses power in the middle, the file is deleted the next time GrabAny starts. You can also delete the folder yourself.
 
 **Pixiv**
@@ -161,6 +169,8 @@ icon in the toolbar and choose **Connect Pixiv**.
   allowed GrabAny there. It holds no cookies or tokens. Look through it before sharing it.
 - `history.jsonl` in the `GrabAny` folder lists what you saved and from which page, unless you switch that off. Downloads from
   private windows are never in it.
+- Unfinished downloads are kept in `partial` in the `GrabAny` folder, with the addresses they need but never your logins. Failed
+  ones are deleted after a week.
 - The browser stores the folders you chose, and your settings, which it may sync to your browser account. Folders are not synced.
 - The extension remembers the addresses of videos each tab loads, until the tab or the browser is closed.
 - gallery-dl may keep temporary access tokens for some other sites in the same file as Pixiv's.
@@ -183,7 +193,8 @@ What makes it fast:
   the speed of each connection. It can't go faster than your internet connection.
 - On X and Reddit, it uses the stream the page is already playing, so nothing has to be looked up.
 - Holding the hotkey's keys, or starting to drag, already starts `GrabAny.exe` and yt-dlp. They stay ready in the background for
-  10 minutes after the last use, and stop when you close the browser. Your cookies are still only read when you click or drop.
+  10 minutes after the last use, and stop when you close the browser, unless a download is going on. Your cookies are only read if a
+  download fails without them.
 
 - Something failing? The message says what to do. The technical details are in `log.txt` in the `GrabAny` folder.
 - Build from source: install Go and run `build.sh`. It also makes the release zip if `zip` is installed.

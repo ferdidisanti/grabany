@@ -91,7 +91,7 @@ async function lend(id) {
 }
 
 async function cookiesFor(urls, tabId) {
-  const store = (await chrome.cookies.getAllCookieStores()).find((s) => s.tabIds.includes(tabId))?.id;
+  const store = tabId && (await chrome.cookies.getAllCookieStores()).find((s) => s.tabIds.includes(tabId))?.id;
   const found = new Map();
   for (const url of urls)
     for (const c of await chrome.cookies.getAll({ url, ...(store && { storeId: store }) }).catch(() => []))
@@ -138,10 +138,11 @@ function rest() {
   clearTimeout(idle);
   idle = setTimeout(() => { if (jobs.size) return rest(); port?.disconnect(); port = null; }, 10 * 60_000);
 }
-const jobs = new Map(); // id -> {tabId, click, from}, the downloads in progress
+const jobs = new Map(); // id -> {tabId, click, from}, the downloads in progress. Without a tab if they are from before.
 const past = new Map(); // the same for finished ones, with the path, for the buttons on the message
 
 function toast(tabId, m) {
+  if (!tabId) return;
   chrome.tabs.sendMessage(tabId, { type: "toast", ...m }, { frameId: 0 }).catch(() => {});
 }
 
@@ -155,7 +156,8 @@ async function finish(id, m) {
   toast(tabId, m);
   rest();
   checkUpdate();
-  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  const tab = tabId && await chrome.tabs.get(tabId).catch(() => null);
+  if (m.state === "paused") return;
   const win = tab && (await chrome.windows.get(tab.windowId).catch(() => null));
   if (!tab?.active || !win?.focused)
     chrome.notifications.create({ type: "basic", iconUrl: "icon.png", title: m.title || "GrabAny", message: m.text || "" });
@@ -172,7 +174,8 @@ function connect() {
     }
     if (!jobs.has(m.id)) return;
     if (m.state === "login") return lend(m.id);
-    if (/^(done|have|error)$/.test(m.state)) finish(m.id, m);
+    if (m.state === "busy") return void jobs.delete(m.id); // finished, or still going on without the browser
+    if (/^(done|have|error|paused)$/.test(m.state)) finish(m.id, m);
     else toast(jobs.get(m.id).tabId, m);
   });
   p.onDisconnect.addListener(() => {
@@ -185,6 +188,22 @@ function connect() {
   });
   return p;
 }
+
+// Goes on with a download that was paused or interrupted.
+function resume({ id, urls }, tabId) {
+  if (jobs.has(id)) return;
+  const before = past.get(id);
+  past.delete(id);
+  jobs.set(id, { ...before, tabId: tabId || before?.tabId, urls });
+  connect().postMessage({ type: "resume", id });
+  rest();
+}
+// After the browser was closed on them, or crashed.
+async function resumeAll() {
+  const { jobs: list } = await askApp({ type: "jobs", id: "jobs" });
+  for (const j of list || []) if (j.state === "stopped" || j.state === "waiting") resume(j);
+}
+chrome.runtime.onStartup.addListener(resumeAll);
 
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!sender.tab) return;
@@ -211,6 +230,7 @@ function act(id, action, tabId) {
     past.delete(id);
     return grab({ ...job.click, again: job.click.again || action === "again" }, job.from, id);
   }
+  if (action === "resume") return resume({ id, urls: job.urls }, tabId);
   if (action === "move") {
     return choose(id, tabId, "move").then((where) => {
       if (where && past.get(id) === job) connect().postMessage({ type: "move", id, path: job.path, dir: where.dir });
@@ -365,6 +385,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     pickFolder().then((path) => reply({ path }), (e) => reply({ error: e.message }));
     return true;
   }
+  if (msg.type === "resume") return void resume(msg.job);
   if (msg.type === "update") {
     checkUpdate(msg.now).then(reply);
     return true;
@@ -381,6 +402,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 // Make already-open tabs work right after installing.
 chrome.runtime.onInstalled.addListener(async () => {
   checkUpdate();
+  resumeAll();
   for (const t of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] }))
     chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js", "drag.js"] }).catch(() => {});
 });

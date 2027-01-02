@@ -9,8 +9,10 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -267,9 +269,9 @@ func (f *fetcher) saveStream(ctx context.Context, address string, duration float
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if t.err = f.joinSegments(ctx, t.segs, t.init, t.file, slots, &keys, func(n int) {
-				bytesDone.Add(int64(n))
-				segsDone.Add(1)
+			if t.err = f.joinSegments(ctx, t.segs, t.init, t.file, slots, &keys, func(bytes int64, segs int) {
+				bytesDone.Add(bytes)
+				segsDone.Add(int64(segs))
 			}); t.err != nil {
 				cancel()
 			}
@@ -299,9 +301,10 @@ func (f *fetcher) saveStream(ctx context.Context, address string, duration float
 	return out, nil
 }
 
-// joinSegments fetches parts at the same time and writes them in order.
-func (f *fetcher) joinSegments(ctx context.Context, segs []segment, init, path string, slots chan struct{}, keys *sync.Map, got func(int)) error {
-	file, err := os.Create(path)
+// joinSegments fetches parts at the same time and writes them in order, going on
+// after the ones an interrupted download left.
+func (f *fetcher) joinSegments(ctx context.Context, segs []segment, init, path string, slots chan struct{}, keys *sync.Map, got func(bytes int64, segs int)) (err error) {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return err
 	}
@@ -314,6 +317,43 @@ func (f *fetcher) joinSegments(ctx context.Context, segs []segment, init, path s
 	if init != "" {
 		segs = append([]segment{{url: init}}, segs...)
 	}
+	// What is there, and which stream it is from.
+	type segsNote struct {
+		Stream string
+		Segs   int
+		Bytes  int64
+	}
+	note := segsNote{Stream: streamID(segs)}
+	var old segsNote
+	if b, err := os.ReadFile(path + ".parts"); err == nil && json.Unmarshal(b, &old) == nil && old.Stream == note.Stream && old.Segs <= len(segs) {
+		if st, err := file.Stat(); err == nil && st.Size() >= old.Bytes {
+			note = old
+		}
+	}
+	if err := file.Truncate(note.Bytes); err != nil {
+		return err
+	}
+	if _, err := file.Seek(note.Bytes, io.SeekStart); err != nil {
+		return err
+	}
+	if note.Segs > 0 {
+		got(note.Bytes, note.Segs)
+		segs = segs[note.Segs:]
+	}
+	saved := time.Now()
+	save := func() error {
+		saved = time.Now()
+		if err := errors.Join(out.Flush(), file.Sync()); err != nil {
+			return err
+		}
+		b, _ := json.Marshal(note)
+		return writeWhole(path+".parts", b)
+	}
+	defer func() {
+		if err != nil {
+			save()
+		}
+	}()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	results := make(chan chan result, segmentsAtOnce*2) // limits how much waits in memory
@@ -348,13 +388,33 @@ func (f *fetcher) joinSegments(ctx context.Context, segs []segment, init, path s
 		if _, err := out.Write(x.data); err != nil {
 			return err
 		}
-		got(len(x.data))
+		got(int64(len(x.data)), 1)
 		n++
+		note.Segs++
+		note.Bytes += int64(len(x.data))
+		if time.Since(saved) > time.Second {
+			if err := save(); err != nil {
+				return err
+			}
+		}
 	}
 	if n != len(segs) {
 		return ctx.Err()
 	}
-	return out.Flush()
+	return save()
+}
+
+// streamID tells streams apart. The server and signature in the addresses may change.
+func streamID(segs []segment) string {
+	h := sha256.New()
+	for _, s := range segs {
+		p := s.url
+		if u, err := url.Parse(p); err == nil {
+			p = u.Path
+		}
+		fmt.Fprintf(h, "%s %.3f %x\n", p, s.seconds, s.iv)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 func (f *fetcher) segment(ctx context.Context, s segment, keys *sync.Map) ([]byte, error) {

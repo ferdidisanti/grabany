@@ -93,6 +93,55 @@ function blank(failed) {
     : $("search").value.trim() ? "Nothing found." : "Nothing here yet. What you save from now on shows up here, with the page it came from.";
 }
 
+// ---------- in progress ----------
+const STATES = { stopped: "Interrupted", paused: "Paused", waiting: "Waiting for the browser" };
+const shownJobs = new Map(); // id -> how its row is updated
+
+function jobRow(id) {
+  let job;
+  const title = make("b"), text = make("span"), fill = make("i"), bar = make("div", { className: "bar" }, fill);
+  const go = make("button"), cancel = make("button", { textContent: "Cancel" });
+  const li = make("li", {}, make("div", { className: "what" }, title, bar, text), make("div", { className: "do" }, go, cancel));
+  go.addEventListener("click", async () => {
+    go.disabled = true;
+    if (job.state === "work") ask({ type: "job-pause", path: id });
+    else await chrome.runtime.sendMessage({ type: "resume", job: { id, urls: job.urls } }); // there, as it can lend a login
+    setTimeout(() => { go.disabled = false; loadJobs(); }, 700);
+  });
+  cancel.addEventListener("click", () => { li.remove(); shownJobs.delete(id); gone.add(id); ask({ type: "job-cancel", path: id }); });
+  const update = (j) => {
+    job = j;
+    li.className = j.state === "work" ? "" : "still";
+    title.textContent = title.title = j.title || j.page || "Download";
+    text.textContent = [STATES[j.state], j.text].filter(Boolean).join(" · ") || "Starting…";
+    text.title = j.text || "";
+    bar.hidden = j.state === "failed";
+    fill.style.width = (j.percent || 0) + "%";
+    go.textContent = j.state === "work" ? "Pause" : j.state === "failed" ? "Try again" : "Resume";
+    cancel.textContent = j.state === "failed" ? "Remove" : "Cancel";
+  };
+  return { li, update };
+}
+
+const gone = new Set(); // cancelled here
+async function loadJobs() {
+  const m = await ask({ type: "jobs" });
+  const list = (m.jobs || []).filter((j) => !gone.has(j.id));
+  let finished = false;
+  for (const [id, r] of shownJobs) if (!list.some((j) => j.id === id)) { r.li.remove(); shownJobs.delete(id); finished = true; }
+  for (const j of list.reverse()) { // the newest on top
+    if (!shownJobs.has(j.id)) {
+      shownJobs.set(j.id, jobRow(j.id));
+      $("jobs").prepend(shownJobs.get(j.id).li);
+    }
+    shownJobs.get(j.id).update(j);
+  }
+  $("busy").hidden = !list.length;
+  if (finished) load();
+}
+loadJobs();
+setInterval(() => { if (!document.hidden) loadJobs(); }, 1000);
+
 let typing;
 $("search").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(load, 120); });
 $("more").addEventListener("click", () => load(true));
@@ -103,5 +152,6 @@ $("clear").addEventListener("click", async () => {
 });
 chrome.storage.sync.get({ history: true }).then((v) => ($("keep").checked = v.history));
 $("keep").addEventListener("change", () => chrome.storage.sync.set({ history: $("keep").checked }));
+// Coming back to this page shows what was saved meanwhile.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("list").querySelector(":hover")) load(); });
 load();
