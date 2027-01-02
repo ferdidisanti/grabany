@@ -2,7 +2,7 @@
 
 ## Project
 
-- It saves videos from web pages on Windows 11, with a hotkey. It works in Chrome, Edge, Brave and other Chromium browsers.
+- It saves videos, pictures and GIFs from web pages on Windows 11, with a hotkey. It works in Chrome, Edge, Brave and other Chromium browsers.
 - It has two parts: `GrabAny.exe`, written in Go in the main folder, and the browser extension in `extension/`. The program contains the extension, and both talk through native messaging.
 - It runs yt-dlp, Deno and FFmpeg, which `GrabAny.exe` downloads during the installation.
 - Build it with `bash build.sh`.

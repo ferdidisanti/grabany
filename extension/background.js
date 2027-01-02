@@ -42,10 +42,20 @@ chrome.tabs.onRemoved.addListener(async (id) => { delete (await loadMedia())[id]
 // ---------- turning a click into things to try, best first ----------
 function plan(c, seen, topUrl, frameId) {
   const out = [];
+  const referer = /^https?:/.test(c.frameUrl) ? c.frameUrl : topUrl;
   const add = (url, kind, extra) => {
     if (!/^https?:/i.test(url || "") || out.some((a) => a.url === url && a.kind === kind)) return;
-    out.push({ url, kind, referer: /^https?:/.test(c.frameUrl) ? c.frameUrl : topUrl, ...extra });
+    out.push({ url, kind, referer, ...extra });
   };
+  if (c.image) {
+    // A thumbnail stands for its video; otherwise the picture itself is wanted.
+    if (c.permalink) add(c.permalink, "page", { single: true });
+    else if (c.image.looksVideo) add(c.link || c.frameUrl, "page", { single: true });
+    else if (c.image.tryLink) add(c.link, "site", { single: true });
+    out.push({ kind: "image", url: "", urls: c.image.urls, name: c.image.name, referer });
+    return out;
+  }
+  if (c.isGif) add(c.direct, "direct"); // a post can hold several; this is the clicked one
   add(c.permalink, "page");
   add(c.link, "page");
   add(c.iframe, "page", { referer: topUrl });
@@ -129,12 +139,12 @@ async function grab(click, sender) {
   const id = crypto.randomUUID();
   const tabId = sender.tab.id;
   jobs.set(id, tabId);
-  toast(tabId, { id, state: "work", title: "Finding video…", text: "" });
+  toast(tabId, { id, state: "work", title: "Working on it…", text: "" });
   try {
     const seen = (await loadMedia())[tabId] || [];
     const attempts = plan(click, seen, sender.tab.url, sender.frameId);
-    if (!attempts.length) return finish(id, { id, state: "error", title: "No video here", text: "GrabAny couldn't find a video at that spot." });
-    const cookies = await cookiesFor(attempts.map((a) => a.url), tabId);
+    if (!attempts.length) return finish(id, { id, state: "error", title: "Nothing here", text: "GrabAny couldn't find a video, image or GIF at that spot." });
+    const cookies = await cookiesFor(attempts.flatMap((a) => a.urls || a.url).filter((u) => /^https?:/i.test(u)), tabId);
     if (!jobs.has(id)) return; // cancelled meanwhile
     connect().postMessage({ type: "grab", id, attempts, cookies, userAgent: navigator.userAgent });
   } catch (e) {

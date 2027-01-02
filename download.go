@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -77,7 +78,25 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 	defer os.RemoveAll(partial)
 
 	reason := ""
+	done := func(path string) {
+		full := 100.0
+		send(Status{ID: req.ID, State: "done", Title: "Saved to Downloads", Text: filepath.Base(path), Percent: &full})
+	}
 	for _, a := range req.Attempts {
+		if a.Kind == "image" {
+			send(Status{ID: req.ID, State: "work", Title: "Saving image…"})
+			path, err := saveImage(ctx, req, a, partial)
+			if ctx.Err() != nil {
+				return
+			}
+			if err == nil {
+				done(path)
+				return
+			}
+			log.Printf("image %.300q: %v", a.URLs, err)
+			reason = err.Error() // an image was clicked, so this matters most
+			continue
+		}
 		if !strings.HasPrefix(a.URL, "http://") && !strings.HasPrefix(a.URL, "https://") {
 			continue
 		}
@@ -88,12 +107,11 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 				return
 			}
 			if path != "" {
-				full := 100.0
-				send(Status{ID: req.ID, State: "done", Title: "Saved to Downloads", Text: filepath.Base(path), Percent: &full})
+				done(path)
 				return
 			}
 			log.Printf("%s %s (login=%v): %s", a.Kind, a.URL, cookies != "", errText)
-			if strings.Contains(errText, "DRM") {
+			if strings.Contains(errText, "DRM") && !hasImage(req) {
 				fail("This video is copy-protected (DRM), so it can't be downloaded.")
 				return
 			}
@@ -107,9 +125,13 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		}
 	}
 	if reason == "" {
-		reason = "No downloadable video was found there. Live streams aren't supported."
+		reason = "Nothing downloadable was found there. Live streams aren't supported."
 	}
 	fail(reason)
+}
+
+func hasImage(req *Request) bool {
+	return slices.ContainsFunc(req.Attempts, func(a Attempt) bool { return a.Kind == "image" })
 }
 
 func ytDlpArgs(req *Request, a Attempt, cookies, dir, partial string) []string {
@@ -131,6 +153,9 @@ func ytDlpArgs(req *Request, a Attempt, cookies, dir, partial string) []string {
 	if a.Duration > 0 {
 		margin := 2 + a.Duration*0.02
 		filter += fmt.Sprintf(" & duration>?%.0f & duration<?%.0f", a.Duration-margin, a.Duration+margin)
+	}
+	if a.Single {
+		filter += " & !playlist_id"
 	}
 	args = append(args, "--match-filters", filter)
 	if a.Kind == "site" {
