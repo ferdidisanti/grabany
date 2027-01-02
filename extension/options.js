@@ -107,6 +107,19 @@ $("add").addEventListener("click", async () => {
   if (m?.error) $("folder-note").textContent = m.error;
 });
 
+// ---------- new versions ----------
+async function checkUpdate(now) {
+  const u = await chrome.runtime.sendMessage({ type: "update", now }).catch(() => null);
+  $("update").hidden = !u?.version;
+  if (u?.version) {
+    $("update").href = u.url;
+    $("update").querySelector("b").textContent = `GrabAny ${u.version} is out`;
+  }
+  if (now) $("check").textContent = u?.version ? `Version ${u.version} is out` : !u || u.failed ? "Couldn't reach GitHub" : "You have the latest version";
+}
+$("check").addEventListener("click", () => checkUpdate(true));
+checkUpdate();
+
 // ---------- Pixiv, which needs a login of its own ----------
 function showPixiv(m) {
   const on = m?.state === "connected", off = m?.state === "disconnected";
