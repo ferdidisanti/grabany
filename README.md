@@ -5,20 +5,37 @@ Or **drag** it: a panel opens where you can drop it on the folder you want.
 
 ## Install (Windows 11; Chrome, Edge, Brave or another Chromium browser)
 
-1. Download the zip from [Releases](https://github.com/ferdidisanti/grabany/releases), unzip it and run
-   `GrabAny.exe`. If Windows says "Windows protected your PC", that is because the app isn't
+1. Download the zip from [Releases](https://github.com/ferdidisanti/grabany/releases). Right-click it, choose **Extract All**,
+   and put the `GrabAny` folder somewhere it can stay, such as Documents. GrabAny runs from that folder.
+2. In the folder, run `GrabAny.exe`. If Windows says "Windows protected your PC", that is because the app isn't
    code-signed: choose **More info > Run anyway**. It downloads yt-dlp, gallery-dl, Deno and FFmpeg (about 300 MB).
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and paste the folder path setup copied for you
-   (`%LOCALAPPDATA%\GrabAny\extension`).
+3. Open `chrome://extensions` and turn on **Developer mode**.
+4. Click **Load unpacked** and choose the `extension` folder inside your `GrabAny` folder.
+
+Everything is in that one folder:
+
+| | |
+|---|---|
+| `GrabAny.exe` | the app; run it again to repair or update |
+| `Uninstall GrabAny.exe` | removes everything |
+| `extension` | the browser extension |
+| `tools` | yt-dlp, gallery-dl, Deno and FFmpeg |
+| `cache`, `partial` | what the tools remember, and downloads in progress |
+| `log.txt` | downloads that failed |
+
+**Updating:** unzip the new version anywhere and run its `GrabAny.exe`. It offers to update the folder you already have. Then click the
+reload arrow on GrabAny in `chrome://extensions`. Versions before 0.7.0 were in `%LOCALAPPDATA%\GrabAny`; they are moved to
+the new folder, so repeat step 4 once.
+
+**Moving the folder:** run `GrabAny.exe` in the new place and repeat step 4.
 
 To change the hotkey, the folders, the drag panel or the colors, click the GrabAny icon in the browser toolbar.
 
 ## Uninstall
 
-Run `Uninstall GrabAny.exe` from the zip, or use Windows **Settings > Apps > Installed apps**. It removes the
-app, everything it downloaded to work (yt-dlp, gallery-dl, Deno, FFmpeg, caches) and the whole `%LOCALAPPDATA%\GrabAny`
-folder. The videos and images you saved are kept.
+Run `Uninstall GrabAny.exe` in the `GrabAny` folder, or use Windows **Settings > Apps > Installed apps**. It removes the
+app and everything it downloaded to work (yt-dlp, gallery-dl, Deno, FFmpeg, caches). The videos and images you saved are
+kept, and so is anything else you put in that folder.
 
 Browsers don't let programs remove extensions, so take GrabAny off `chrome://extensions` yourself.
 
@@ -75,7 +92,7 @@ already has. This is exactly what happens.
 
 **Where they are kept**
 
-- In a temporary file in `%LOCALAPPDATA%\GrabAny\partial`, not encrypted, deleted when the download ends. If the PC crashes or
+- In a temporary file in the `partial` folder, not encrypted, deleted when the download ends. If the PC crashes or
   loses power in the middle, the file stays until GrabAny is used again at least two days later. You can delete
   the folder yourself at any time.
 
@@ -88,12 +105,12 @@ icon in the toolbar and choose **Connect Pixiv**.
 - gallery-dl does this the way Pixiv's Android app does. It isn't an official Pixiv feature, so Pixiv
   could block it or object to it.
 - The token gives access to your Pixiv account. It is stored on your PC, not encrypted, in
-  `%LOCALAPPDATA%\GrabAny\cache\gallery-dl.sqlite3`, and stays there until you remove it. It is only sent to Pixiv.
+  `cache\gallery-dl.sqlite3` in the `GrabAny` folder, and stays there until you remove it. It is only sent to Pixiv.
 - **Disconnect Pixiv** in the same place, or uninstalling GrabAny, deletes that file from your PC. It doesn't log you out on Pixiv's side.
 
 **What else is stored or sent**
 
-- `%LOCALAPPDATA%\GrabAny\log.txt` lists the addresses of downloads that failed, including from incognito windows if you
+- `log.txt` lists the addresses of downloads that failed, including from incognito windows if you
   allowed GrabAny there. It holds no cookies or tokens. Look through it before sharing it.
 - The browser stores the folders you chose, and your settings, which it may sync to your browser account. Folders are not synced.
 - The extension remembers the addresses of videos each tab loads, until the tab or the browser is closed.
@@ -118,7 +135,7 @@ What makes it fast:
 - Holding the hotkey's keys, or starting to drag, already starts `GrabAny.exe` and yt-dlp. They stay ready in the background for
   10 minutes after the last use, and stop when you close the browser. Your cookies are still only read when you click or drop.
 
-- Something failing? See `%LOCALAPPDATA%\GrabAny\log.txt`.
+- Something failing? See `log.txt` in the `GrabAny` folder.
 - Build from source: install Go and run `build.sh`. It also makes the release zip if `zip` is installed.
 
 ## License

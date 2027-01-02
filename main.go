@@ -60,15 +60,3 @@ func finish(err error) {
 		os.Exit(1)
 	}
 }
-
-// homeDir is where the app, extension and tools live.
-func homeDir() string {
-	if d := os.Getenv("GRABANY_HOME"); d != "" {
-		return d
-	}
-	d, err := os.UserCacheDir() // %LOCALAPPDATA% on Windows
-	if err != nil {
-		d = os.TempDir()
-	}
-	return filepath.Join(d, "GrabAny")
-}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,6 +64,17 @@ func registerApp(home, exe, version string) error {
 	return errors.Join(k.SetDWordValue("NoModify", 1), k.SetDWordValue("NoRepair", 1))
 }
 
+// registeredHome is where GrabAny was last installed, if anywhere.
+func registeredHome() string {
+	k, err := registry.OpenKey(registry.CURRENT_USER, appKey, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer k.Close()
+	d, _, _ := k.GetStringValue("InstallLocation")
+	return d
+}
+
 func unregisterApp() { registry.DeleteKey(registry.CURRENT_USER, appKey) }
 
 // stopProcesses ends programs running from dir (downloads, updates), since
@@ -95,27 +107,29 @@ func stopProcesses(dir string) {
 	}
 }
 
-// cleanupScript deletes the .exe of the same name once it has closed, then itself.
-// It gives up after about 15 minutes, as the window may stay open for a while.
+// cleanupScript deletes the program once it has closed, its folder if that is then empty,
+// and itself. It gives up after about 15 minutes, as the window may stay open for a while.
+// The paths come from variables, so odd characters in them don't matter.
 const cleanupScript = `@echo off
 set n=0
 :again
 ping -n 2 127.0.0.1 >nul
-del /f /q "%~dpn0.exe" 2>nul
+del /f /q "%GRABANY_EXE%" 2>nul
 set /a n+=1
-if %n% lss 900 if exist "%~dpn0.exe" goto again
+if %n% lss 900 if exist "%GRABANY_EXE%" goto again
+rmdir "%GRABANY_DIR%" 2>nul
 del "%~f0"
 `
 
 // deleteAfterExit removes the program at exe, which is still running.
 func deleteAfterExit(exe string) error {
-	script := strings.TrimSuffix(exe, ".exe") + ".cmd"
+	script := filepath.Join(os.TempDir(), fmt.Sprintf("grabany-uninstall-%d.cmd", os.Getpid()))
 	if err := os.WriteFile(script, []byte(strings.ReplaceAll(cleanupScript, "\n", "\r\n")), 0o600); err != nil {
 		return err
 	}
-	// Started by its bare name, so odd characters in the folder's path don't matter.
 	cmd := exec.Command("cmd", "/d", "/c", filepath.Base(script))
 	cmd.Dir = filepath.Dir(script)
+	cmd.Env = append(os.Environ(), "GRABANY_EXE="+exe, "GRABANY_DIR="+filepath.Dir(exe))
 	hideWindow(cmd)
 	return cmd.Start()
 }
