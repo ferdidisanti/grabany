@@ -1,0 +1,73 @@
+:root {
+  --bg: #f4f5f7; --card: #fff; --fg: #1b1d22; --dim: #5d6573; --line: #dfe2e8; --field: #f4f5f7; --hot: #2563eb; --tint: #2563eb14;
+  color-scheme: light;
+}
+:root.dark {
+  --bg: #1b1d21; --card: #26282d; --fg: #f4f5f7; --dim: #a4aab5; --line: #3a3d44; --field: #1b1d21; --hot: #6b9bff; --tint: #6b9bff24;
+  color-scheme: dark;
+}
+* { box-sizing: border-box }
+body { width: 360px; margin: 0 auto; background: var(--bg); color: var(--fg); font: 14px/1.45 "Segoe UI", system-ui, sans-serif }
+header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 2px }
+header img { border-radius: 7px }
+h1 { font-size: 16px; font-weight: 600; margin: 0; flex: 1 }
+#version { color: var(--dim); font-size: 12px }
+main { padding: 0 16px }
+section { margin-top: 16px }
+h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; font-weight: 600 }
+h2 svg, .row svg { width: 18px; height: 18px; flex: none }
+svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+p { margin: 8px 0 0; color: var(--dim); font-size: 13px }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden }
+.pad { padding: 12px }
+
+button, select { font: inherit; color: inherit }
+:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px }
+input { position: absolute; opacity: 0; pointer-events: none }
+
+/* hotkey */
+.keys { display: flex; align-items: center; gap: 8px }
+.keys i { font-style: normal; color: var(--dim) }
+.key span { display: block; padding: 5px 11px; border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 7px; background: var(--field); color: var(--dim); cursor: pointer }
+.key input:checked + span { border-color: var(--hot); color: var(--hot); background: var(--tint); font-weight: 600 }
+select { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--field) }
+
+/* folders */
+.row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer }
+.row:hover { background: var(--tint) }
+#add { border-bottom: 0 }
+.folder { position: relative }
+.folder label { padding-right: 44px }
+.folder div { min-width: 0; flex: 1 }
+.folder b, .folder small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.folder b { font-weight: 400 }
+.folder small { color: var(--dim); font-size: 12px }
+.folder :checked ~ div b { font-weight: 600 }
+.folder :checked ~ svg { color: var(--hot) }
+.folder em { flex: none; font-style: normal; font-size: 12px; color: var(--hot) }
+.folder input:not(:checked) ~ em { display: none }
+.remove { position: absolute; right: 8px; top: 50%; translate: 0 -50%; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--dim); font-size: 17px; line-height: 1; cursor: pointer }
+.remove:hover { background: var(--line); color: var(--fg) }
+
+/* picture choices */
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px }
+.tiles label { text-align: center; font-size: 13px; cursor: pointer }
+.tiles svg { display: block; width: 100%; margin-bottom: 5px; padding: 4px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--field); color: var(--dim) }
+.tiles .on { fill: var(--tint); stroke: var(--hot) }
+.tiles :checked + svg { border-color: var(--hot); box-shadow: 0 0 0 1px var(--hot) }
+.tiles label:has(:checked) { font-weight: 600 }
+.l { --wb: #fff; --wf: #b9bfca } .d { --wb: #34373e; --wf: #7c8392 }
+.bg { fill: var(--wb); stroke: none } .fg { stroke: var(--wf); stroke-width: 4 }
+label:has(:focus-visible) > svg, .key :focus-visible + span, .folder label:has(:focus-visible) { outline: 2px solid var(--hot); outline-offset: 1px }
+
+/* one line of text with a control beside it */
+.line { display: flex; align-items: center; gap: 12px }
+.line p { margin: 0; flex: 1 }
+.line button { flex: none; padding: 6px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--field); cursor: pointer }
+.line button:hover { border-color: var(--hot) }
+.line button:disabled { opacity: .5; cursor: default }
+[hidden] { display: none !important }
+
+footer { display: flex; gap: 16px; padding: 16px }
+footer a { color: var(--dim); font-size: 12px }
+footer a:hover { color: var(--hot) }

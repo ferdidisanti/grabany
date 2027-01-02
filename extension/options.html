@@ -1,27 +1,83 @@
 <!doctype html>
+<html lang="en">
 <meta charset="utf-8">
 <title>GrabAny</title>
-<style>
-  :root { color-scheme: light dark }
-  body { font: 14px/1.5 "Segoe UI", system-ui, sans-serif; width: 270px; margin: 16px }
-  h1 { font-size: 16px; margin: 0 0 8px }
-  label { display: block; margin: 6px 0 }
-  #pixiv-title { margin-top: 20px }
-  #pixiv { margin-top: 8px }
-  p { margin: 12px 0 0; opacity: .75 }
-</style>
-<h1>Download hotkey</h1>
-<label><input type="checkbox" id="ctrl"> Ctrl</label>
-<label><input type="checkbox" id="alt"> Alt</label>
-<label><input type="checkbox" id="shift"> Shift</label>
-<label>+ <select id="button">
-  <option value="2">Right-click</option>
-  <option value="1">Middle-click</option>
-  <option value="0">Left-click</option>
-</select></label>
-<p id="album"></p>
-<p id="note">Videos, images and GIFs are saved to your Downloads folder.</p>
-<h1 id="pixiv-title">Pixiv account</h1>
-<p id="pixiv-state">Checking…</p>
-<button id="pixiv" hidden></button>
+<link rel="stylesheet" href="options.css">
+
+<header>
+  <img src="icon.png" alt="" width="28" height="28">
+  <h1>GrabAny</h1>
+  <span id="version"></span>
+</header>
+
+<main>
+  <section>
+    <h2><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6v6a6 6 0 0 0 12 0V9a6 6 0 0 0-6-6zM12 3v7M6 10h12"/></svg>Hotkey</h2>
+    <div class="card pad">
+      <div class="keys">
+        <label class="key"><input type="checkbox" id="ctrl"><span>Ctrl</span></label>
+        <label class="key"><input type="checkbox" id="alt"><span>Alt</span></label>
+        <label class="key"><input type="checkbox" id="shift"><span>Shift</span></label>
+        <i>+</i>
+        <select id="button" aria-label="Mouse button">
+          <option value="2">Right-click</option>
+          <option value="1">Middle-click</option>
+          <option value="0">Left-click</option>
+        </select>
+      </div>
+      <p>Saves the video, image or GIF under the mouse.</p>
+      <p id="album"></p>
+    </div>
+  </section>
+
+  <section>
+    <h2><svg viewBox="0 0 24 24"><path d="M3 7.5V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-7.2L9.6 4.6A2 2 0 0 0 8.2 4H5a2 2 0 0 0-2 2z"/></svg>Folders</h2>
+    <div class="card">
+      <div id="folders" role="radiogroup" aria-label="Default folder"></div>
+      <button id="add" class="row"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Create or select folder</button>
+    </div>
+    <p id="folder-note">Pick the default folder. The others show up when you drag.</p>
+  </section>
+
+  <section>
+    <h2><svg viewBox="0 0 24 24"><path d="M5 9V6a2 2 0 0 1 2-2h3M14 4h3a2 2 0 0 1 2 2v3M5 13v3a2 2 0 0 0 2 2h3M12 12l8 3-3.5 1.5L15 20z"/></svg>Drag to save</h2>
+    <div class="card pad tiles">
+      <label><input type="radio" name="drag" value="popup"><svg viewBox="0 0 96 60"><rect x="8" y="6" width="80" height="48" rx="5"/><rect class="on" x="27" y="19" width="42" height="22" rx="3"/><path d="M48 19v22"/></svg>Popup</label>
+      <label><input type="radio" name="drag" value="bottom"><svg viewBox="0 0 96 60"><rect x="8" y="6" width="80" height="48" rx="5"/><rect class="on" x="12" y="39" width="72" height="11" rx="3"/><path d="M36 39v11"/></svg>Bottom</label>
+      <label><input type="radio" name="drag" value="off"><svg viewBox="0 0 96 60"><rect x="8" y="6" width="80" height="48" rx="5"/><circle cx="48" cy="30" r="10"/><path d="M41 23l14 14"/></svg>Off</label>
+    </div>
+  </section>
+
+  <section>
+    <h2><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18"/></svg>Appearance</h2>
+    <div class="card pad tiles">
+      <label><input type="radio" name="theme" value="light"><svg viewBox="0 0 96 60"><use href="#win" class="l"/></svg>Light</label>
+      <label><input type="radio" name="theme" value="dark"><svg viewBox="0 0 96 60"><use href="#win" class="d"/></svg>Dark</label>
+      <label><input type="radio" name="theme" value="system"><svg viewBox="0 0 96 60"><use href="#win" class="l"/><g clip-path="url(#half)"><use href="#win" class="d"/></g></svg>System</label>
+    </div>
+  </section>
+
+  <section>
+    <h2><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg>Pixiv account</h2>
+    <div class="card pad line">
+      <p id="pixiv-state">Checking…</p>
+      <button id="pixiv" hidden></button>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <a href="https://github.com/ferdidisanti/grabany#readme" target="_blank">Help</a>
+  <a href="https://github.com/ferdidisanti/grabany#your-logins-and-cookies" target="_blank">Logins and cookies</a>
+  <a href="https://github.com/ferdidisanti/grabany/releases" target="_blank">Updates</a>
+</footer>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="half"><rect x="48" y="0" width="48" height="60"/></clipPath>
+    <g id="win"><rect class="bg" x="16" y="8" width="64" height="52" rx="5"/><path class="fg" d="M24 20h14M24 29h48M24 38h48M24 47h30"/></g>
+  </defs>
+</svg>
+<template id="folder-icon"><svg viewBox="0 0 24 24"><path d="M3 7.5V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-7.2L9.6 4.6A2 2 0 0 0 8.2 4H5a2 2 0 0 0-2 2z"/></svg></template>
 <script src="options.js"></script>
+</html>

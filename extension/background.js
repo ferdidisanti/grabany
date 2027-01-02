@@ -241,7 +241,12 @@ chrome.tabs.onRemoved.addListener((id) => { if (pixiv?.tabId === id && !pixiv.se
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   // Only GrabAny's own page may ask, not a website.
-  if (!sender.url?.startsWith(chrome.runtime.getURL("")) || !/^pixiv-(status|connect|disconnect)$/.test(msg.type)) return;
+  if (!sender.url?.startsWith(chrome.runtime.getURL(""))) return;
+  if (msg.type === "pick-folder") {
+    pickFolder().then((path) => reply({ path }), (e) => reply({ error: e.message }));
+    return true;
+  }
+  if (!/^pixiv-(status|connect|disconnect)$/.test(msg.type)) return;
   askPixiv(msg.type).then((m) => {
     reply(m); // the popup is usually closed by the time a login ends
     if (msg.type === "pixiv-connect")
