@@ -35,7 +35,6 @@ if ! grep -q "[^[:space:]]" dist/notes.md; then
 fi
 
 ./build.sh
-zip -qr "GrabAny-v$version.zip" GrabAny.exe README.md extension
 
 folder=.
 files=("GrabAny-v$version.zip")

@@ -13,6 +13,14 @@ Hold **Ctrl + Alt** and **right-click** a video, image or GIF in your browser. I
 
 To change the hotkey, click the GrabAny icon in the browser toolbar.
 
+## Uninstall
+
+Run `Uninstall GrabAny.exe` from the zip, or use Windows **Settings > Apps > Installed apps**. It removes the
+app, everything it downloaded to work (yt-dlp, Deno, FFmpeg, caches) and the whole `%LOCALAPPDATA%\GrabAny`
+folder. The videos and images you saved are kept.
+
+Browsers don't let programs remove extensions, so take GrabAny off `chrome://extensions` yourself.
+
 ## What you get
 
 - **Videos:** the best quality available, usually MP4.
@@ -38,8 +46,7 @@ cookies for that site, kept in a temporary file that is deleted afterwards. Noth
 except to the sites being downloaded from. yt-dlp updates itself at most once a day.
 
 - Something failing? See `%LOCALAPPDATA%\GrabAny\log.txt`.
-- Uninstall: run `"%LOCALAPPDATA%\GrabAny\GrabAny.exe" uninstall`, then remove the extension and that folder.
-- Build from source: install Go and run `build.sh`.
+- Build from source: install Go and run `build.sh`. It also makes the release zip if `zip` is installed.
 
 ## License
 

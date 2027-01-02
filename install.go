@@ -37,6 +37,16 @@ var tools = []tool{
 		gh + "yt-dlp/FFmpeg-Builds/releases/latest/download/checksums.sha256", []string{"ffmpeg.exe", "ffprobe.exe"}},
 }
 
+// version is kept in one place: the extension's manifest.
+func version() string {
+	var m struct {
+		Version string `json:"version"`
+	}
+	b, _ := extensionFiles.ReadFile("extension/manifest.json")
+	json.Unmarshal(b, &m)
+	return m.Version
+}
+
 func install() error {
 	fmt.Print("GrabAny setup\n===============\n\n")
 	home := homeDir()
@@ -69,6 +79,9 @@ func install() error {
 	if err := registerHost(manifest); err != nil {
 		return fmt.Errorf("registering with browsers: %w", err)
 	}
+	if err := registerApp(home, exe, version()); err != nil {
+		return fmt.Errorf("adding GrabAny to Windows' list of apps: %w", err)
+	}
 
 	fmt.Printf(`
 Installed. One last step, which browsers only let you do yourself:
@@ -80,24 +93,10 @@ Installed. One last step, which browsers only let you do yourself:
      (it has been copied, so you can paste it into the folder box)
 
 Then hold Ctrl + Alt and right-click any video, image or GIF. It lands in your Downloads folder.
+To remove GrabAny later, use "Uninstall GrabAny.exe" or Windows Settings > Apps.
 `, extDir)
 	copyText(extDir)
 	return nil
-}
-
-func uninstall() error {
-	unregisterHost()
-	home := homeDir()
-	var errs []error
-	for _, n := range []string{"tools", "partial", "extension", "host.json", "log.txt", "GrabAny.exe.old"} {
-		errs = append(errs, os.RemoveAll(filepath.Join(home, n)))
-	}
-	fmt.Println("GrabAny is uninstalled. Left for you to do:")
-	fmt.Println("  - remove the extension on your browser's extensions page")
-	if os.Remove(filepath.Join(home, "GrabAny.exe")) != nil { // a running exe can't delete itself
-		fmt.Println("  - after closing this window, delete the folder " + home)
-	}
-	return errors.Join(errs...)
 }
 
 func copySelf(home string) (string, error) {
