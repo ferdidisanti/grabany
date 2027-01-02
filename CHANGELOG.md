@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+
+Downloads are much faster.
+
+- **Videos:** files and ordinary streams are fetched over many connections at once.
+- **X and Reddit:** uses the stream the page is already playing, so nothing has to be looked up.
+- **Pictures:** the one you see is saved right away, then replaced if a better original turns up.
+- **Less waiting:** GrabAny gets ready as soon as you hold the hotkey's keys or start dragging.
+- Follows the proxy set in Windows, and can be updated while it is running.
+
+**Updating from an older version:** unzip, run `GrabAny.exe`, then click the reload arrow on GrabAny in `chrome://extensions`.
+
 ## 0.5.0
 
 **New**
