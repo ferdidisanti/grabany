@@ -62,6 +62,7 @@ type Request struct {
 	Source  Source `json:"source"`
 	History bool   `json:"history"` // keep it in the list
 	Private bool   `json:"private"` // from a private window: never in the list
+	Queue   bool   `json:"queue"`   // one of several: wait for a turn
 	Again   bool   `json:"again"`   // even if it was saved before
 	Query   string `json:"query"`   // for "history"
 	Skip    int    `json:"skip"`

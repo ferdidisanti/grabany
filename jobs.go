@@ -28,6 +28,8 @@ var (
 	errAway    = errors.New("needs a login while the browser is closed")
 )
 
+var turns = make(chan struct{}, 4) // how many of a selection to fetch at a time
+
 const keepFailed = 7 * 24 * time.Hour
 
 // Job is a download as shown in the list.
@@ -193,6 +195,9 @@ func (j *job) note(s Status) {
 func (j *job) run(ctx context.Context, cancel context.CancelCauseFunc, send func(Status)) {
 	j.now.State = "work"
 	j.now.Text = ""
+	if j.req.Queue {
+		j.now.Text = "Waiting for its turn"
+	}
 	j.write()
 	over := make(chan struct{})
 	go func() { // whoever shows the list may be another program, so it leaves a note
@@ -213,6 +218,13 @@ func (j *job) run(ctx context.Context, cancel context.CancelCauseFunc, send func
 		}
 	}()
 	var last Status
+	if j.req.Queue {
+		select {
+		case turns <- struct{}{}:
+			defer func() { <-turns }()
+		case <-ctx.Done():
+		}
+	}
 	grab(ctx, j.req, j.dir, func(s Status) {
 		last = s
 		j.note(s)

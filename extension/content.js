@@ -326,7 +326,7 @@
   }
 
   // For drag.js, which runs in the same frame.
-  globalThis.grabany = { ours, at, warm, inspect, picked: () => picked, inlineBlobs, stackAt, pictureAt, parentOf };
+  globalThis.grabany = { ours, at, warm, inspect, picked: () => picked, inlineBlobs, allMedia, stackAt, pictureAt, parentOf };
 
   // ---------- progress toast (top frame only) ----------
   if (window !== window.top) return;
