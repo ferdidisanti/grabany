@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -132,6 +134,7 @@ func (f *fetcher) get(ctx context.Context, address string) ([]byte, string, erro
 
 // save downloads address into file. The first connection starts at the front at
 // once; if the file turns out to be large, others work from the back towards it.
+// What an interrupted download left in file is used again if the site has the same file still.
 func (f *fetcher) save(ctx context.Context, address string, file *os.File) error {
 	resp, err := f.open(ctx, address, 0, -1)
 	if err != nil {
@@ -174,7 +177,16 @@ func (f *fetcher) save(ctx context.Context, address string, file *os.File) error
 			}
 		}()
 	}
+	restart := func() error {
+		done.Store(0)
+		os.Remove(file.Name() + ".parts")
+		_, err := file.Seek(0, io.SeekStart)
+		return errors.Join(err, file.Truncate(0))
+	}
 	if !ranges || total < parallelFrom {
+		if err := restart(); err != nil {
+			return err
+		}
 		n, err := io.Copy(file, io.TeeReader(body, counter{&done}))
 		if err == nil && total > 0 && n != total {
 			err = io.ErrUnexpectedEOF
@@ -183,8 +195,21 @@ func (f *fetcher) save(ctx context.Context, address string, file *os.File) error
 	}
 
 	size := min(max(total/(connections*2), 256<<10), 4<<20)
-	p := &parts{taken: make([]bool, (total+size-1)/size)}
+	count := int((total + size - 1) / size)
+	p := &parts{taken: make([]bool, count), done: make([]bool, count), file: file,
+		note: partsNote{Total: total, Size: size, Version: fileVersion(resp.Header)}}
 	span := func(i int) (from, to int64) { return int64(i) * size, min(int64(i+1)*size, total) - 1 }
+	if had := p.load(); had == 0 {
+		if err := restart(); err != nil {
+			return err
+		}
+	} else {
+		for i, ok := range p.done {
+			if from, to := span(i); ok {
+				done.Add(to - from + 1)
+			}
+		}
+	}
 	write := func(r io.Reader, i int) error {
 		from, to := span(i)
 		n, err := io.Copy(io.NewOffsetWriter(file, from), io.LimitReader(io.TeeReader(r, counter{&done}), to-from+1))
@@ -193,8 +218,10 @@ func (f *fetcher) save(ctx context.Context, address string, file *os.File) error
 		}
 		if err != nil {
 			done.Add(-n)
+			return err
 		}
-		return err
+		p.finish(i)
+		return nil
 	}
 	final := resp.Request.URL.String() // after redirects
 	fetch := func(ctx context.Context, i int) (err error) {
@@ -257,7 +284,15 @@ func (f *fetcher) save(ctx context.Context, address string, file *os.File) error
 	if err == nil {
 		err = work() // what another connection gave back at the last moment
 	}
-	if err == nil || ctx.Err() != nil {
+	if err == nil && !p.complete() {
+		err = io.ErrUnexpectedEOF
+	}
+	if err == nil {
+		os.Remove(file.Name() + ".parts")
+		return nil
+	}
+	if ctx.Err() != nil {
+		p.save()
 		return err
 	}
 	// Some sites only allow one connection. Start over with just that.
@@ -265,8 +300,7 @@ func (f *fetcher) save(ctx context.Context, address string, file *os.File) error
 		return err
 	}
 	defer resp.Body.Close()
-	done.Store(0)
-	if err := file.Truncate(0); err != nil {
+	if err := restart(); err != nil {
 		return err
 	}
 	n, err := io.Copy(io.NewOffsetWriter(file, 0), io.TeeReader(resp.Body, counter{&done}))
@@ -280,10 +314,87 @@ type counter struct{ n *atomic.Int64 }
 
 func (c counter) Write(b []byte) (int, error) { c.n.Add(int64(len(b))); return len(b), nil }
 
-// parts keeps track of which pieces of a file someone is working on.
+// parts keeps track of which pieces of a file someone is working on, and which are
+// done. The latter is also written down next to the file, for if it is interrupted.
 type parts struct {
 	sync.Mutex
-	taken []bool
+	taken, done []bool
+	file        *os.File
+	note        partsNote
+	saving      sync.Mutex
+	saved       time.Time
+}
+
+type partsNote struct {
+	Total, Size int64
+	Version     string // of the file on the site
+	Done        []int
+}
+
+// fileVersion is "" if the site doesn't say, and then pieces from before can't be trusted.
+func fileVersion(h http.Header) string {
+	if h.Get("ETag") == "" && h.Get("Last-Modified") == "" {
+		return ""
+	}
+	return h.Get("ETag") + " " + h.Get("Last-Modified")
+}
+
+// load returns how many pieces are there from before.
+func (p *parts) load() int {
+	b, err := os.ReadFile(p.file.Name() + ".parts")
+	var old partsNote
+	if err != nil || json.Unmarshal(b, &old) != nil || old.Version == "" || old.Version != p.note.Version ||
+		old.Total != p.note.Total || old.Size != p.note.Size {
+		return 0
+	}
+	n := 0
+	for _, i := range old.Done {
+		if i >= 0 && i < len(p.done) && !p.done[i] {
+			p.done[i], p.taken[i] = true, true
+			n++
+		}
+	}
+	return n
+}
+
+func (p *parts) finish(i int) {
+	p.Lock()
+	p.done[i] = true
+	due := time.Since(p.saved) > time.Second
+	if due {
+		p.saved = time.Now()
+	}
+	p.Unlock()
+	if due {
+		p.save()
+	}
+}
+
+func (p *parts) save() {
+	if p.note.Version == "" {
+		return
+	}
+	p.saving.Lock()
+	defer p.saving.Unlock()
+	p.Lock()
+	note := p.note
+	for i, ok := range p.done {
+		if ok {
+			note.Done = append(note.Done, i)
+		}
+	}
+	p.Unlock()
+	if p.file.Sync() != nil { // first the pieces, then the note that they are there
+		return
+	}
+	b, _ := json.Marshal(note)
+	writeWhole(p.file.Name()+".parts", b)
+}
+
+func (p *parts) complete() bool {
+	p.Lock()
+	defer p.Unlock()
+	return !slices.Contains(p.done, false)
 }
 
 func (p *parts) take(i int) bool {
@@ -356,7 +467,8 @@ func runAsCurl(args []string) int {
 	if out == "" || address == "" {
 		return 2
 	}
-	file, err := os.Create(out)
+	// Under another name until it is complete: yt-dlp would take it for the beginning of the file.
+	file, err := os.OpenFile(out+".grab", os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 23
@@ -374,6 +486,9 @@ func runAsCurl(args []string) int {
 	err = f.save(context.Background(), address, file)
 	if cerr := file.Close(); err == nil {
 		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(out+".grab", out)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -403,12 +518,19 @@ func readCookies(r io.Reader) http.CookieJar {
 
 // speedometer describes the speed and the time left, as yt-dlp does.
 func speedometer() func(done, total int64) (rate, left string) {
-	start := time.Now()
+	start, first, last := time.Now(), int64(-1), int64(0)
 	return func(done, total int64) (string, string) {
-		perSecond := float64(done) / max(time.Since(start).Seconds(), 0.001)
 		if done <= 0 {
 			return "Unknown", "Unknown"
 		}
+		if first < 0 || done < last { // some of it may be from before
+			start, first = time.Now(), done
+		}
+		last = done
+		if done == first {
+			return "Unknown", "Unknown"
+		}
+		perSecond := float64(done-first) / max(time.Since(start).Seconds(), 0.001)
 		s := int(float64(total-done) / perSecond)
 		return fmt.Sprintf("%.1f MB/s", perSecond/1e6), fmt.Sprintf("%02d:%02d", s/60, s%60)
 	}

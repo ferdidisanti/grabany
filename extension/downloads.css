@@ -17,6 +17,10 @@ li + li { margin-top: 8px }
 .do { flex: none; display: flex; gap: 6px }
 .do button, .quiet { padding: 6px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--field); font-size: 13px; cursor: pointer }
 .do button:hover, .quiet:hover { border-color: var(--hot) }
+.bar { height: 4px; margin: 6px 0; border-radius: 2px; background: var(--line) }
+.bar i { display: block; height: 100%; border-radius: 2px; background: var(--hot); transition: width .3s }
+.still .bar i { background: var(--dim) }
+main h2 { margin: 18px 0 8px }
 #more { display: block; margin: 16px auto }
 #empty { text-align: center; padding: 48px 0 }
 footer { align-items: center; flex-wrap: wrap; color: var(--dim); font-size: 12px }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -52,7 +53,7 @@ type Request struct {
 	UserAgent string    `json:"userAgent"`
 	Dir       string    `json:"dir"`  // where to save; "" = Downloads
 	Code      string    `json:"code"` // for "pixiv-code"
-	Path      string    `json:"path"` // for "open", "show", "undo" and "move": what was saved
+	Path      string    `json:"path"` // for "open", "show", "undo" and "move": what was saved; for "job-pause" and "job-cancel": the ID
 
 	MaxHeight int      `json:"maxHeight"` // of videos; 0 = the best there is
 	Audio     bool     `json:"audio"`     // only the sound of videos
@@ -70,7 +71,7 @@ type Request struct {
 
 type Status struct {
 	ID      string   `json:"id"`
-	State   string   `json:"state"` // work, login (send cookies, if allowed), saved (but still looking for better), done, have (saved before), error, note (the answer to a button); for Pixiv: open, connected, disconnected, error; "folder" with the path in Text
+	State   string   `json:"state"` // work, login (send cookies, if allowed), saved (but still looking for better), done, have (saved before), paused, busy (the answer to "resume"), error, note (the answer to a button); for Pixiv: open, connected, disconnected, error; "folder" with the path in Text
 	Title   string   `json:"title,omitempty"`
 	Text    string   `json:"text"`
 	Percent *float64 `json:"percent,omitempty"`
@@ -78,6 +79,7 @@ type Status struct {
 	Actions []string `json:"actions,omitempty"` // buttons to offer: again, open, show, move, undo, retry
 	Items   []Entry  `json:"items,omitempty"`   // for "history"
 	More    bool     `json:"more,omitempty"`
+	Jobs    []Job    `json:"jobs,omitempty"`
 }
 
 // Native messaging: each message is a 32-bit length followed by JSON.
@@ -110,11 +112,11 @@ func runHost(in io.Reader, out io.Writer) {
 	}
 
 	var jobsMu sync.Mutex
-	type job struct {
-		cancel context.CancelFunc
+	type running struct {
+		cancel context.CancelCauseFunc
 		login  *login
 	}
-	jobs := map[string]job{}
+	jobs := map[string]running{}
 	var wg sync.WaitGroup
 	pixivCodes := make(chan string, 1)
 	for {
@@ -123,6 +125,13 @@ func runHost(in io.Reader, out io.Writer) {
 			break // browser closed the connection
 		}
 		switch req.Type {
+		case "jobs":
+			send(Status{ID: req.ID, State: "jobs", Jobs: listJobs()})
+		case "job-pause", "job-cancel":
+			go func() {
+				stopJob(req.Path, strings.TrimPrefix(req.Type, "job-"))
+				send(Status{ID: req.ID, State: "jobs", Jobs: listJobs()})
+			}()
 		case "warm": // a click is about to come
 			go prepare()
 		case "open", "show", "undo", "move":
@@ -161,19 +170,32 @@ func runHost(in io.Reader, out io.Writer) {
 			case pixivCodes <- req.Code:
 			default:
 			}
-		case "grab", "pixiv-connect", "pixiv-disconnect":
-			ctx, cancel := context.WithCancel(context.Background())
+		case "grab", "resume", "pixiv-connect", "pixiv-disconnect":
+			ctx, cancel := context.WithCancelCause(context.Background())
 			req.login = newLogin(func() { send(Status{ID: req.ID, State: "login"}) })
 			jobsMu.Lock()
-			jobs[req.ID] = job{cancel, req.login}
+			jobs[req.ID] = running{cancel, req.login}
 			jobsMu.Unlock()
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				defer cancel()
+				defer cancel(nil)
 				switch req.Type {
 				case "grab":
-					grab(ctx, req, send)
+					j, err := newJob(req)
+					if err != nil {
+						send(failed(req.ID, failure{"Download failed", "Can't create a temporary folder: " + err.Error(), true}))
+						break
+					}
+					j.run(ctx, cancel, send)
+				case "resume":
+					j, err := openJob(req.ID, time.Second)
+					if err != nil { // finished, or being worked on already
+						send(Status{ID: req.ID, State: "busy"})
+						break
+					}
+					j.req.login = req.login
+					j.run(ctx, cancel, send)
 				case "pixiv-connect":
 					pixivConnect(ctx, req.ID, pixivCodes, send)
 				case "pixiv-disconnect":
@@ -186,7 +208,7 @@ func runHost(in io.Reader, out io.Writer) {
 		case "cancel":
 			jobsMu.Lock()
 			if j, ok := jobs[req.ID]; ok {
-				j.cancel()
+				j.cancel(nil)
 			}
 			jobsMu.Unlock()
 		case "cookies":
@@ -200,13 +222,24 @@ func runHost(in io.Reader, out io.Writer) {
 			jobsMu.Unlock()
 		}
 	}
+	// The browser ends this program soon. Another one goes on with the downloads.
 	jobsMu.Lock()
+	busy := len(jobs) > 0
+	if busy {
+		startDetached("continue")
+	}
 	for _, j := range jobs {
-		j.cancel()
+		j.cancel(errHandOff)
 	}
 	jobsMu.Unlock()
 	wg.Wait()
 	dropWarm()
+	if !busy {
+		updateIfOld()
+	}
+}
+
+func updateIfOld() {
 
 	// Sites change constantly; keep the tools current, at most once a day.
 	if st, err := os.Stat(updateStamp()); err != nil || time.Since(st.ModTime()) > 24*time.Hour {

@@ -330,7 +330,7 @@
 
   // ---------- progress toast (top frame only) ----------
   if (window !== window.top) return;
-  const ACTIONS = { again: "Save again", open: "Open", show: "Show in folder", move: "Move", undo: "Undo", retry: "Try again" };
+  const ACTIONS = { resume: "Resume", again: "Save again", open: "Open", show: "Show in folder", move: "Move", undo: "Undo", retry: "Try again" };
   const toasts = new Map();
 
   function container() {
@@ -390,7 +390,7 @@
     if (m.percent != null) t.fill.style.width = m.percent + "%";
     t.el.classList.toggle("saved", m.state === "saved");
     clearTimeout(t.timer);
-    t.final = /^(done|have|error|note)$/.test(m.state);
+    t.final = /^(done|have|error|note|paused)$/.test(m.state);
     t.x.title = t.final ? "Close" : "Cancel";
     if (m.state !== "note") for (const s of ["done", "have", "error"]) t.el.classList.toggle(s, m.state === s);
     if (!t.final && m.percent == null && m.state === "work" && t.acts.childElementCount) t.fill.style.width = 0; // trying again

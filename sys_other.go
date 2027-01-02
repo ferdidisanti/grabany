@@ -14,13 +14,20 @@ import (
 
 func registerHost(string) error { return errors.New("only Windows is supported") }
 func unregisterHost()           {}
-func startDetached(string)      {}
 func unregisterApp()            {}
 func registeredHome() string    { return "" }
 func stopProcesses(string)      {}
 
 func registerApp(home, exe, version string) error { return nil }
 func deleteAfterExit(string) error                { return nil }
+
+func startDetached(arg string) {
+	if exe, err := os.Executable(); err == nil && arg == "continue" {
+		cmd := exec.Command(exe, arg)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		cmd.Start()
+	}
+}
 
 // The tests choose the folder.
 func pickFolder() (string, error) { return os.Getenv("GRABANY_PICK"), nil }

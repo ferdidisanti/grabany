@@ -168,7 +168,7 @@ func TestSegments(t *testing.T) {
 			t.Fatal(err, len(segs))
 		}
 		path := filepath.Join(t.TempDir(), "out")
-		err = f.joinSegments(context.Background(), segs, init, path, make(chan struct{}, 16), new(sync.Map), func(int) {})
+		err = f.joinSegments(context.Background(), segs, init, path, make(chan struct{}, 16), new(sync.Map), func(int64, int) {})
 		if got, _ := os.ReadFile(path); err == nil && !bytes.Equal(got, want) {
 			t.Errorf("%d bytes, want %d", len(got), len(want))
 		}

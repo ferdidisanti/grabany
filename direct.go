@@ -56,8 +56,9 @@ func videoExt(b []byte) string {
 
 // fetchDirect downloads the attempt's file or stream into dir.
 func fetchDirect(ctx context.Context, req *Request, a Attempt, dir string, progress func(done, total int64)) (string, error) {
-	dir, err := os.MkdirTemp(dir, "direct-")
-	if err != nil {
+	sum := sha256.Sum256([]byte(a.Kind + " " + a.URL))
+	dir = filepath.Join(dir, fmt.Sprintf("direct-%x", sum[:8])) // the same each time, to go on with it later
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	// As everywhere: without your login first.
@@ -82,7 +83,7 @@ func fetchWith(ctx context.Context, req *Request, a Attempt, dir string, jar htt
 		return stream()
 	}
 	tmp := filepath.Join(dir, "file")
-	file, err := os.Create(tmp)
+	file, err := os.OpenFile(tmp, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return "", err
 	}

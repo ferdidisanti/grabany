@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -165,9 +166,15 @@ func startDetached(arg string) {
 	if err != nil {
 		return
 	}
-	cmd := exec.Command(exe, arg)
-	hideWindow(cmd)
-	cmd.Start()
+	// Browsers end everything they started, unless it breaks away.
+	for _, flags := range []uint32{windows.CREATE_BREAKAWAY_FROM_JOB, 0} {
+		cmd := exec.Command(exe, arg)
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP | flags}
+		if cmd.Start() == nil {
+			return
+		}
+	}
+	log.Print("couldn't start: ", arg)
 }
 
 func copyText(s string) {
