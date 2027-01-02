@@ -16,7 +16,9 @@ type Attempt struct {
 	URL string `json:"url"`
 	// Kind: "page" = any web page, "site" = page, but only if yt-dlp has
 	// dedicated support for the site, "direct" = the media file or stream itself,
-	// "image" = a picture, at any of URLs.
+	// "image" = a picture, at any of URLs, "gallery" = the original of a picture
+	// belonging to one of the posts in URLs, "album" = everything in the first
+	// of URLs that is an album.
 	Kind     string  `json:"kind"`
 	Referer  string  `json:"referer"`
 	Duration float64 `json:"duration"` // if set, reject videos of another length
@@ -24,6 +26,11 @@ type Attempt struct {
 
 	URLs []string `json:"urls"`
 	Name string   `json:"name"` // file name if the address has none
+
+	// For "gallery": the picture on screen, its width/height, and where it links.
+	Src   string  `json:"src"`
+	Ratio float64 `json:"ratio"`
+	Link  string  `json:"link"`
 }
 
 type Cookie struct {
@@ -119,7 +126,7 @@ func runHost(in io.Reader, out io.Writer) {
 	jobsMu.Unlock()
 	wg.Wait()
 
-	// Sites change constantly; keep yt-dlp current, at most once a day.
+	// Sites change constantly; keep the tools current, at most once a day.
 	if st, err := os.Stat(updateStamp()); err != nil || time.Since(st.ModTime()) > 24*time.Hour {
 		startDetached("update")
 	}

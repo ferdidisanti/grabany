@@ -34,6 +34,7 @@ if ! grep -q "[^[:space:]]" dist/notes.md; then
   exit 1
 fi
 
+go test ./...
 ./build.sh
 
 folder=.

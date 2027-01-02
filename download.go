@@ -52,13 +52,18 @@ func openLog() {
 	}
 }
 
-func updateYtDlp() {
+// updateTools lets the tools that depend on websites update themselves.
+func updateTools() {
 	os.WriteFile(updateStamp(), nil, 0o644)
 	os.Chtimes(updateStamp(), time.Now(), time.Now())
-	cmd := exec.Command(toolPath("yt-dlp"), "--ignore-config", "-U")
-	hideWindow(cmd)
-	cmd.Env = toolEnv(partialDir())
-	cmd.Run()
+	for _, cmd := range []*exec.Cmd{
+		exec.Command(toolPath("yt-dlp"), "--ignore-config", "-U"),
+		exec.Command(toolPath("gallery-dl"), "--config-ignore", "-U"),
+	} {
+		hideWindow(cmd)
+		cmd.Env = toolEnv(partialDir())
+		cmd.Run()
+	}
 }
 
 // grab works through the attempts until one produces a file.
@@ -89,6 +94,22 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		send(Status{ID: req.ID, State: "done", Title: "Saved to Downloads", Text: filepath.Base(path), Percent: &full})
 	}
 	for _, a := range req.Attempts {
+		if a.Kind == "album" {
+			saveAlbum(ctx, req, a, cookieFile, partial, send)
+			return
+		}
+		if a.Kind == "gallery" {
+			send(Status{ID: req.ID, State: "work", Title: "Looking for the original…"})
+			path := saveOriginal(ctx, a, cookieFile, partial)
+			if ctx.Err() != nil {
+				return
+			}
+			if path != "" {
+				done(path)
+				return
+			}
+			continue // the picture as shown comes next
+		}
 		if a.Kind == "image" {
 			send(Status{ID: req.ID, State: "work", Title: "Saving image…"})
 			path, err := saveImage(ctx, req, a)

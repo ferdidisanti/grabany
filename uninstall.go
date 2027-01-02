@@ -14,7 +14,7 @@ func runUninstall() {
 	fmt.Printf(`GrabAny uninstaller
 ===================
 
-This removes GrabAny and everything it downloaded to work (yt-dlp, Deno, FFmpeg),
+This removes GrabAny and everything it downloaded to work (yt-dlp, gallery-dl, Deno, FFmpeg),
 including this whole folder:
 
   %s

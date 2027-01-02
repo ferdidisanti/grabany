@@ -24,17 +24,28 @@ var extensionFiles embed.FS
 type tool struct {
 	label, url, sums string
 	files            []string // executables to take from a zip; empty = the download is the exe
+
+	// For downloads without a checksum file, GitHub's own record is used instead.
+	repo, asset, as string
+	optional        bool
 }
 
 const gh = "https://github.com/"
 
 var tools = []tool{
-	{"yt-dlp (video downloader)", gh + "yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe",
-		gh + "yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS", nil},
-	{"Deno (needed for YouTube)", gh + "denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip",
-		gh + "denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip.sha256sum", []string{"deno.exe"}},
-	{"FFmpeg (joins video and sound)", gh + "yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip",
-		gh + "yt-dlp/FFmpeg-Builds/releases/latest/download/checksums.sha256", []string{"ffmpeg.exe", "ffprobe.exe"}},
+	{label: "yt-dlp (video downloader)",
+		url:  gh + "yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe",
+		sums: gh + "yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS"},
+	{label: "gallery-dl (original pictures and albums)",
+		repo: "gdl-org/builds", asset: "gallery-dl_windows.exe", as: "gallery-dl.exe", optional: true},
+	{label: "Deno (needed for YouTube)",
+		url:   gh + "denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip",
+		sums:  gh + "denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip.sha256sum",
+		files: []string{"deno.exe"}},
+	{label: "FFmpeg (joins video and sound)",
+		url:   gh + "yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip",
+		sums:  gh + "yt-dlp/FFmpeg-Builds/releases/latest/download/checksums.sha256",
+		files: []string{"ffmpeg.exe", "ffprobe.exe"}},
 }
 
 // version is kept in one place: the extension's manifest.
@@ -63,7 +74,10 @@ func install() error {
 	}
 	for i, t := range tools {
 		fmt.Printf("[%d/%d] %s\n", i+1, len(tools), t.label)
-		if err := t.fetch(filepath.Join(home, "tools")); err != nil {
+		if err := t.fetch(filepath.Join(home, "tools")); err != nil && t.optional {
+			fmt.Println("      skipped:", err)
+			fmt.Println("      Everything else works without it. Run GrabAny.exe again later to add it.")
+		} else if err != nil {
 			return fmt.Errorf("downloading %s: %w", t.label, err)
 		}
 	}
@@ -141,6 +155,9 @@ func (t tool) fetch(dir string) error {
 	want := t.files
 	if want == nil {
 		want = []string{path.Base(t.url)}
+		if t.as != "" {
+			want[0] = t.as
+		}
 	}
 	have := true
 	for _, f := range want {
@@ -153,13 +170,20 @@ func (t tool) fetch(dir string) error {
 		return nil
 	}
 
-	sum, err := expectedSum(t.sums, path.Base(t.url))
+	url := t.url
+	var sum string
+	var err error
+	if t.repo != "" {
+		url, sum, err = githubAsset(t.repo, t.asset)
+	} else {
+		sum, err = expectedSum(t.sums, path.Base(t.url))
+	}
 	if err != nil {
 		return err
 	}
 	tmp := filepath.Join(dir, "download.tmp")
 	defer os.Remove(tmp)
-	got, err := download(t.url, tmp)
+	got, err := download(url, tmp)
 	if err != nil {
 		return err
 	}
@@ -170,6 +194,39 @@ func (t tool) fetch(dir string) error {
 		return os.Rename(tmp, filepath.Join(dir, want[0]))
 	}
 	return extract(tmp, dir, want)
+}
+
+// githubAsset looks up a file of a repository's latest release and its checksum.
+func githubAsset(repo, name string) (url, sum string, err error) {
+	resp, err := http.Get("https://api.github.com/repos/" + repo + "/releases/latest")
+	if err != nil {
+		return "", "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return "", "", errors.New("GitHub answered " + resp.Status)
+	}
+	return parseRelease(resp.Body, repo, name)
+}
+
+func parseRelease(r io.Reader, repo, name string) (url, sum string, err error) {
+	var release struct {
+		Assets []struct {
+			Name   string `json:"name"`
+			Digest string `json:"digest"`
+			URL    string `json:"browser_download_url"`
+		} `json:"assets"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r, 4<<20)).Decode(&release); err != nil {
+		return "", "", err
+	}
+	for _, a := range release.Assets {
+		sum, ok := strings.CutPrefix(a.Digest, "sha256:")
+		if a.Name == name && ok && hexSum.MatchString(sum) && strings.HasPrefix(a.URL, gh+repo+"/") {
+			return a.URL, strings.ToLower(sum), nil
+		}
+	}
+	return "", "", errors.New("no checksum published for " + name)
 }
 
 var hexSum = regexp.MustCompile(`\b[0-9a-fA-F]{64}\b`)

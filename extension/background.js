@@ -47,11 +47,13 @@ function plan(c, seen, topUrl, frameId) {
     if (!/^https?:/i.test(url || "") || out.some((a) => a.url === url && a.kind === kind)) return;
     out.push({ url, kind, referer, ...extra });
   };
+  if (c.album) return [{ kind: "album", url: "", urls: c.album }];
   if (c.image) {
     // A thumbnail stands for its video; otherwise the picture itself is wanted.
     if (c.permalink) add(c.permalink, "page", { single: true });
     else if (c.image.looksVideo) add(c.link || c.frameUrl, "page", { single: true });
     else if (c.image.tryLink) add(c.link, "site", { single: true });
+    if (c.image.gallery) out.push({ kind: "gallery", url: "", ...c.image.gallery });
     out.push({ kind: "image", url: "", urls: c.image.urls, name: c.image.name, referer });
     return out;
   }

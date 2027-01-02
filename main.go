@@ -35,7 +35,7 @@ func main() {
 		}
 		runHost(os.Stdin, os.Stdout)
 	case arg == "update":
-		updateYtDlp()
+		updateTools()
 	case arg == "uninstall":
 		runUninstall()
 	case arg == "" || arg == "install":
