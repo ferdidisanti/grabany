@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0
+
+GrabAny now comes with an uninstaller.
+
+### New
+- **`Uninstall GrabAny.exe`** removes the app, everything it downloaded to work (yt-dlp, Deno, FFmpeg) and the whole GrabAny folder. The videos, images and GIFs you saved are kept.
+- GrabAny is also listed in Windows **Settings > Apps > Installed apps**.
+- Temporary files and caches now stay inside GrabAny's folder, so cancelled downloads leave nothing behind.
+
+### Update from an older version
+1. Close your browser, unzip `GrabAny-v0.3.0.zip` and run `GrabAny.exe`.
+2. Open `chrome://extensions` and click the reload arrow on GrabAny.
+
+New here? Follow the install steps in the [README](https://github.com/ferdidisanti/grabany#readme).
+
+### Good to know
+- After uninstalling, remove the extension yourself on `chrome://extensions`; browsers don't let programs do that.
+- Copy-protected (DRM) video, running live streams and Firefox aren't supported.
+- Tested in Chromium on test pages and under Wine, not on the live sites.
+
+
 ## 0.2.0
 
 GrabAny now downloads images and GIFs as well as videos. Hold **Ctrl + Alt** and **right-click** what you want.
