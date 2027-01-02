@@ -1,8 +1,9 @@
 // GrabAny: downloads the video, image or GIF you Ctrl+Alt+right-click in your browser.
 //
-// The same program is used three ways:
+// The same program is used in these ways:
 //   - double-clicked: installs itself (see install.go)
 //   - started by the browser: receives clicks from the extension (see host.go)
+//   - started by yt-dlp under the name "curl": downloads a file quickly (see fetch.go)
 //   - "uninstall", or renamed to "Uninstall ...exe": removes everything (see uninstall.go)
 package main
 
@@ -11,7 +12,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
@@ -21,6 +21,9 @@ const (
 )
 
 func main() {
+	if name := strings.ToLower(filepath.Base(os.Args[0])); name == "curl" || name == "curl.exe" {
+		os.Exit(runAsCurl(os.Args[1:]))
+	}
 	arg := ""
 	if len(os.Args) > 1 {
 		arg = os.Args[1]
@@ -68,11 +71,4 @@ func homeDir() string {
 		d = os.TempDir()
 	}
 	return filepath.Join(d, "GrabAny")
-}
-
-func toolPath(name string) string {
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	return filepath.Join(homeDir(), "tools", name)
 }

@@ -19,6 +19,18 @@
   };
   const kill = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
 
+  // Holding the keys means a click is about to come, so the app can get ready.
+  let warmed = 0;
+  const warm = () => {
+    if (!chrome.runtime?.id || Date.now() - warmed < 60_000) return;
+    warmed = Date.now();
+    chrome.runtime.sendMessage({ type: "warm" }).catch(() => {});
+  };
+  window.addEventListener("keydown", (e) => {
+    if (e.isTrusted && !e.repeat && ["Control", "Alt", "Shift"].includes(e.key) && !e.getModifierState("AltGraph") &&
+      (!hotkey.ctrl || e.ctrlKey) && (!hotkey.alt || e.altKey) && (hotkey.ctrl || hotkey.alt || e.shiftKey)) warm();
+  }, true);
+
   function onDown(e) {
     const want = chrome.runtime?.id && wanted(e);
     if (!want) return; // no id: extension was reloaded
@@ -109,12 +121,33 @@
       permalink: image ? videoLink(link, picture.el) : permalink(video || target, link, !!video),
       link,
       direct: src ? abs(src) : null,
+      stream: video && streamOf(video),
+      name: video ? nameOf(video) : "",
       iframe: !video && frame ? frame.src : null,
       frameUrl: location.href,
       hasVideo: !!video,
       duration: video && isFinite(video.duration) ? video.duration : 0,
       manyVideos: videos.filter((v) => v.offsetWidth > 200 && v.offsetHeight > 100).length > 1,
     };
+  }
+
+  // The stream a player is showing, on sites that say so in the page.
+  function streamOf(video) {
+    const id = /\/(?:amplify_video|ext_tw_video)_thumb\/(\d+)\//.exec(video.poster)?.[1];
+    if (id) return { id }; // X: the background script knows the address
+    for (let n = video; n; n = parentOf(n)) {
+      const src = n.localName.startsWith("shreddit-player") && n.getAttribute("src");
+      if (src) return /^https:\/\/v\.redd\.it\/[^?]+\.m3u8/.test(src) ? { url: src } : null;
+    }
+    return null;
+  }
+
+  function nameOf(video) {
+    let post = video;
+    while (post && !post.matches("article, shreddit-post")) post = parentOf(post);
+    const text = post?.querySelector('[data-testid="tweetText"]')?.textContent.trim() || post?.getAttribute("post-title");
+    const author = post?.querySelector('[data-testid="User-Name"]')?.textContent.split("@")[0].trim();
+    return (text ? (author ? `${author} - ${text}` : text) : document.title).replace(/\s+/g, " ").slice(0, 120);
   }
 
   // ---------- finding the image ----------
@@ -275,7 +308,7 @@
   }
 
   // For drag.js, which runs in the same frame.
-  globalThis.grabany = { inspect, picked: () => picked, inlineBlobs, stackAt, pictureAt, parentOf };
+  globalThis.grabany = { warm, inspect, picked: () => picked, inlineBlobs, stackAt, pictureAt, parentOf };
 
   // ---------- progress toast (top frame only) ----------
   if (window !== window.top) return;
@@ -296,7 +329,7 @@
       .s{color:#b6bac3;margin-top:2px;overflow-wrap:anywhere}
       .b{height:4px;margin-top:8px;border-radius:2px;background:#363a43;overflow:hidden}
       .f{height:100%;width:0;background:#5b8def;transition:width .2s}
-      .done .f{background:#3fb871;width:100%}.error .b{display:none}
+      .done .f,.saved .f{background:#3fb871;width:100%}.error .b{display:none}
       button{position:absolute;top:8px;right:8px;width:24px;height:24px;border:0;border-radius:6px;background:none;color:#b6bac3;font:16px/1 sans-serif;cursor:pointer}
       button:hover{background:#363a43;color:#fff}`);
     root.adoptedStyleSheets = [css];
@@ -328,6 +361,7 @@
     if (m.title) t.head.textContent = m.title;
     t.sub.textContent = m.text || "";
     if (m.percent != null) t.fill.style.width = m.percent + "%";
+    t.el.classList.toggle("saved", m.state === "saved");
     if (m.state === "done" || m.state === "error") {
       t.final = true;
       t.x.title = "Close";

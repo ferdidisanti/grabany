@@ -130,6 +130,15 @@ func saveOriginal(ctx context.Context, dir string, a Attempt, cookies, tmp strin
 		for _, c := range []string{"", cookies} {
 			items, err := listGallery(search, post, c, tmp)
 			if n := pickItem(items, a.Src, a.Ratio, post == a.Link); n > 0 {
+				// Usually the address is all that is needed, which saves starting gallery-dl again.
+				if data, err := fetchImage(ctx, items[n-1].url, post, "", nil); err == nil {
+					if ext := mediaExt(data); ext != "" && !strings.HasPrefix(ext, ".svg") {
+						name, _ := items[n-1].meta["filename"].(string)
+						if path, err := storeImage(dir, data, imageName(items[n-1].url, name), ext); err == nil {
+							return path
+						}
+					}
+				}
 				if path, err := fetchItem(ctx, dir, post, n, c, tmp); err == nil {
 					return path
 				} else {

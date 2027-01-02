@@ -30,3 +30,5 @@ func hideWindow(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid:
 func killTree(p *os.Process) error {
 	return syscall.Kill(-p.Pid, syscall.SIGKILL)
 }
+
+func systemProxy() (server, bypass string) { return "", "" }

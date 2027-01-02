@@ -10,9 +10,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -54,16 +56,18 @@ func openLog() {
 
 // updateTools lets the tools that depend on websites update themselves.
 func updateTools() {
+	openLog()
 	os.WriteFile(updateStamp(), nil, 0o644)
 	os.Chtimes(updateStamp(), time.Now(), time.Now())
-	for _, cmd := range []*exec.Cmd{
-		exec.Command(toolPath("yt-dlp"), "--ignore-config", "-U"),
-		exec.Command(toolPath("gallery-dl"), "--config-ignore", "-U"),
-	} {
-		hideWindow(cmd)
-		cmd.Env = toolEnv(partialDir())
-		cmd.Run()
+	if runtime.GOOS == "windows" {
+		if err := getYtDlp(); err != nil {
+			log.Print("updating yt-dlp: ", err)
+		}
 	}
+	cmd := exec.Command(toolPath("gallery-dl"), "--config-ignore", "-U")
+	hideWindow(cmd)
+	cmd.Env = toolEnv(partialDir())
+	cmd.Run()
 }
 
 // grab works through the attempts until one produces a file.
@@ -94,11 +98,60 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 	}
 
 	reason := ""
+	var shown *savedPicture
 	done := func(path string) {
+		if shown != nil {
+			path = shown.replaceWith(path)
+		}
 		full := 100.0
 		send(Status{ID: req.ID, State: "done", Title: "Saved to " + dirName(req), Text: filepath.Base(path), Percent: &full})
 	}
-	for _, a := range req.Attempts {
+	progress := func(title string) func(done, total int64) {
+		speed := speedometer()
+		return func(done, total int64) {
+			if total <= 0 || done <= 0 {
+				return
+			}
+			pct := min(float64(done)*100/float64(total), 100)
+			rate, left := speed(done, total)
+			send(Status{ID: req.ID, State: "work", Title: title, Text: progressText(pct, rate, left), Percent: &pct})
+		}
+	}
+
+	attempts := req.Attempts
+	// A picture is saved as shown right away; looking for something better comes after.
+	if i := slices.IndexFunc(attempts, func(a Attempt) bool { return a.Kind == "image" }); i > 0 &&
+		!slices.ContainsFunc(attempts, func(a Attempt) bool { return a.Kind == "page" }) {
+		if path, err := saveImage(ctx, req, attempts[i]); err == nil {
+			shown = remember(path)
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if shown != nil {
+			full := 100.0
+			send(Status{ID: req.ID, State: "saved", Title: "Saved to " + dirName(req),
+				Text: filepath.Base(shown.path) + " · Looking for the original…", Percent: &full})
+			attempts = attempts[:i]
+			all := send
+			send = func(s Status) {
+				if s.State != "work" || s.Percent != nil {
+					all(s)
+				}
+			}
+		}
+	}
+
+	// The video file of the page itself is fetched while yt-dlp finds out whether it knows the site.
+	var early *earlyFetch
+	defer func() {
+		if early != nil {
+			early.cancel()
+			<-early.finished // it writes into the folder that is about to be deleted
+		}
+	}()
+
+	for i, a := range attempts {
 		if a.Kind == "album" {
 			saveAlbum(ctx, req, a, cookieFile, partial, send)
 			return
@@ -132,9 +185,48 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		if !strings.HasPrefix(a.URL, "http://") && !strings.HasPrefix(a.URL, "https://") {
 			continue
 		}
+		if a.Kind == "direct" || a.Kind == "stream" {
+			var path string
+			var err error
+			if early != nil && early.url == a.URL {
+				early.show.Store(true)
+				<-early.finished
+				path, err = early.path, early.err
+			} else {
+				path, err = fetchDirect(ctx, req, a, partial, progress("Downloading…"))
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			if err == nil {
+				if path, err = keep(path, req, a); err == nil {
+					done(path)
+					return
+				}
+			}
+			log.Printf("%s %s: %v", a.Kind, a.URL, err)
+			if a.Kind == "stream" {
+				continue
+			}
+		}
+		if a.Kind == "site" && early == nil {
+			if j := slices.IndexFunc(attempts[i:], func(a Attempt) bool { return a.Kind == "direct" }); j > 0 &&
+				(attempts[i+j].Duration == 0 || strings.Contains(attempts[i+j].URL, ".m3u8")) { // a stream's length is checked before fetching it
+				early = startEarly(ctx, req, attempts[i+j], partial, progress("Downloading…"))
+			}
+		}
 		// Go without your login first; use it only when the site insists.
 		for _, cookies := range []string{"", cookieFile} {
-			path, errText := runYtDlp(ctx, req, a, cookies, partial, send)
+			path, errText := runYtDlp(ctx, req, a, cookies, partial, curlPath(), func(s Status) {
+				if early != nil && a.Kind == "site" {
+					early.cancel() // yt-dlp knows the site, and finds the best version
+				}
+				send(s)
+			})
+			if strings.Contains(errText, "curl exited") && ctx.Err() == nil {
+				log.Printf("%s %s: fast download failed", a.Kind, a.URL)
+				path, errText = runYtDlp(ctx, req, a, cookies, partial, "", send)
+			}
 			if ctx.Err() != nil {
 				return
 			}
@@ -156,17 +248,59 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 			}
 		}
 	}
+	if shown != nil {
+		done(shown.path)
+		return
+	}
 	if reason == "" {
 		reason = "Nothing downloadable was found there. Live streams aren't supported."
 	}
 	fail(reason)
 }
 
+// earlyFetch is a download that started before it was certain to be needed.
+type earlyFetch struct {
+	url      string
+	cancel   func()
+	show     atomic.Bool // whether its progress is shown
+	finished chan struct{}
+	path     string
+	err      error
+}
+
+func startEarly(ctx context.Context, req *Request, a Attempt, dir string, progress func(done, total int64)) *earlyFetch {
+	ctx, cancel := context.WithCancel(ctx)
+	e := &earlyFetch{url: a.URL, cancel: cancel, finished: make(chan struct{})}
+	go func() {
+		defer close(e.finished)
+		e.path, e.err = fetchDirect(ctx, req, a, dir, func(done, total int64) {
+			if e.show.Load() {
+				progress(done, total)
+			}
+		})
+	}()
+	return e
+}
+
+func progressText(pct float64, rate, left string) string {
+	if pct >= 100 {
+		return "Finishing…"
+	}
+	text := fmt.Sprintf("%.0f%%", pct)
+	if rate != "" && !strings.Contains(rate, "N/A") && !strings.Contains(rate, "Unknown") {
+		text += " · " + rate
+	}
+	if left != "" && !strings.Contains(left, "NA") && !strings.Contains(left, "Unknown") {
+		text += " · " + left + " left"
+	}
+	return text
+}
+
 func hasImage(req *Request) bool {
 	return slices.ContainsFunc(req.Attempts, func(a Attempt) bool { return a.Kind == "image" })
 }
 
-func ytDlpArgs(req *Request, a Attempt, cookies, dir, partial string) []string {
+func ytDlpArgs(req *Request, a Attempt, cookies, dir, partial, curl string) []string {
 	args := []string{
 		"--ignore-config", "--cache-dir", cacheDir(), "--encoding", "utf-8", "--no-colors", "--newline", "--progress",
 		"--no-playlist", "--playlist-items", "1",
@@ -179,7 +313,7 @@ func ytDlpArgs(req *Request, a Attempt, cookies, dir, partial string) []string {
 		"--print", "before_dl:CG-TITLE|%(title)s",
 		"--print", "after_move:CG-DONE|%(filepath)s",
 		"--socket-timeout", "20",
-		"-N", "8", // parts of a stream to fetch at the same time
+		"-N", "16", // parts of a stream to fetch at the same time
 		"--extractor-args", "generic:impersonate",
 	}
 	filter := "!is_live"
@@ -203,29 +337,30 @@ func ytDlpArgs(req *Request, a Attempt, cookies, dir, partial string) []string {
 	if cookies != "" {
 		args = append(args, "--cookies", cookies)
 	}
-	return append(args, "--", a.URL)
+	if curl != "" {
+		args = append(args, "--downloader", "http:"+curl)
+	}
+	return append(args, a.URL) // no "--": it would end the options given when yt-dlp was started
 }
 
 // runYtDlp returns the saved file, or the reason there is none.
-func runYtDlp(ctx context.Context, req *Request, a Attempt, cookies, partial string, send func(Status)) (path, errText string) {
-	cmd := exec.CommandContext(ctx, toolPath("yt-dlp"), ytDlpArgs(req, a, cookies, saveDir(req), partial)...)
-	hideWindow(cmd)
-	cmd.Cancel = func() error { return killTree(cmd.Process) }
-	cmd.Env = toolEnv(partial)
-	cmd.WaitDelay = 5 * time.Second
-	stdout, err := cmd.StdoutPipe()
+func runYtDlp(ctx context.Context, req *Request, a Attempt, cookies, partial, curl string, send func(Status)) (path, errText string) {
+	w, err := takeYtDlp()
 	if err != nil {
 		return "", err.Error()
 	}
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
+	defer w.stop()
+	defer context.AfterFunc(ctx, w.kill)()
+	if err := w.begin(ytDlpArgs(req, a, cookies, saveDir(req), partial, curl)); err != nil {
 		return "", err.Error()
 	}
+	var stderr strings.Builder
+	read := make(chan struct{})
+	go func() { io.Copy(&stderr, w.stderr); close(read) }()
 
 	title := ""
 	var last time.Time
-	sc := bufio.NewScanner(stdout)
+	sc := bufio.NewScanner(w.stdout)
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
 		tag, rest, _ := strings.Cut(strings.TrimSpace(sc.Text()), "|")
@@ -242,21 +377,13 @@ func runYtDlp(ctx context.Context, req *Request, a Attempt, cookies, partial str
 				continue
 			}
 			last = time.Now()
-			text := fmt.Sprintf("%.0f%%", pct)
-			if speed := strings.TrimSpace(f[1]); speed != "" && !strings.Contains(speed, "N/A") && !strings.Contains(speed, "Unknown") {
-				text += " · " + speed
-			}
-			if eta := strings.TrimSpace(f[2]); eta != "" && !strings.Contains(eta, "NA") && !strings.Contains(eta, "Unknown") {
-				text += " · " + eta + " left"
-			}
-			if pct >= 100 {
-				text = "Finishing…"
-			}
+			text := progressText(pct, strings.TrimSpace(f[1]), strings.TrimSpace(f[2]))
 			send(Status{ID: req.ID, State: "work", Title: title, Text: text, Percent: &pct})
 		}
 	}
-	io.Copy(io.Discard, stdout)
-	waitErr := cmd.Wait()
+	io.Copy(io.Discard, w.stdout)
+	<-read
+	waitErr := w.cmd.Wait()
 	if path != "" {
 		return path, ""
 	}

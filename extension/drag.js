@@ -1,7 +1,7 @@
 // Runs in every frame after content.js. Dragging a video or picture opens a panel
 // (always in the top frame) with the folders it can be dropped on.
 (() => {
-  const { inspect, picked, inlineBlobs, stackAt, pictureAt, parentOf } = globalThis.grabany;
+  const { warm, inspect, picked, inlineBlobs, stackAt, pictureAt, parentOf } = globalThis.grabany;
   const isTop = window === window.top;
   const DEFAULTS = { drag: "popup", theme: "system", home: "", folders: [] }; // drag: popup, bottom or off
   let settings = { ...DEFAULTS };
@@ -84,6 +84,7 @@
       if (e.defaultPrevented) return;
       clearTimeout(forget);
       current = found;
+      warm();
       if (isTop) open(x, y);
       else send({ type: "drag-relay", top: true, message: { type: "drag-open" } });
     });
