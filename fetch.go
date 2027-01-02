@@ -38,6 +38,7 @@ var (
 	separate = func() *http.Transport {
 		t := transport.Clone()
 		t.ForceAttemptHTTP2 = false
+		t.TLSClientConfig = &tls.Config{NextProtos: []string{"http/1.1"}} // or servers answer in HTTP/2 anyway
 		t.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
 		return t
 	}()
