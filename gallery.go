@@ -264,7 +264,11 @@ func fetchItem(ctx context.Context, saveTo, post string, n int, cookies, tmp str
 
 func saveAlbum(ctx context.Context, req *Request, a Attempt, cookies, tmp string, send func(Status)) {
 	status := func(state, title, text string) {
-		send(Status{ID: req.ID, State: state, Title: title, Text: text})
+		s := Status{ID: req.ID, State: state, Title: title, Text: text}
+		if state == "error" {
+			s.Actions = []string{"retry"}
+		}
+		send(s)
 	}
 	if _, err := os.Stat(toolPath("gallery-dl")); err != nil {
 		status("error", "Album not saved", "The album tool isn't installed. Run GrabAny.exe again.")
@@ -301,7 +305,7 @@ func saveAlbum(ctx context.Context, req *Request, a Attempt, cookies, tmp string
 				case saved+had >= maxAlbum:
 					title = fmt.Sprintf("Saved the first %d files", maxAlbum)
 				}
-				status("done", title, text)
+				send(Status{ID: req.ID, State: "done", Title: title, Text: text, Path: dir, Actions: []string{"show"}})
 				return
 			}
 			os.Remove(dir) // only if empty

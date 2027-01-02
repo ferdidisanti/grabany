@@ -73,7 +73,7 @@ func updateTools() {
 // grab works through the attempts until one produces a file.
 func grab(ctx context.Context, req *Request, send func(Status)) {
 	fail := func(text string) {
-		send(Status{ID: req.ID, State: "error", Title: "Download failed", Text: text})
+		send(Status{ID: req.ID, State: "error", Title: "Download failed", Text: text, Actions: []string{"retry"}})
 	}
 	if _, err := os.Stat(toolPath("yt-dlp")); err != nil {
 		fail("The download tools are missing. Run GrabAny.exe again.")
@@ -97,6 +97,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 		log.Print("cookies: ", err)
 	}
 
+	before := filesIn(saveDir(req))
 	reason := ""
 	var shown *savedPicture
 	done := func(path string) {
@@ -104,7 +105,12 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 			path = shown.replaceWith(path)
 		}
 		full := 100.0
-		send(Status{ID: req.ID, State: "done", Title: "Saved to " + dirName(req), Text: filepath.Base(path), Percent: &full})
+		s := Status{ID: req.ID, State: "done", Title: "Saved to " + dirName(req), Text: filepath.Base(path), Percent: &full,
+			Path: path, Actions: []string{"open", "show", "undo"}}
+		if before[filepath.Base(path)] && filepath.Dir(path) == saveDir(req) { // yt-dlp doesn't download again what is there
+			s.Title, s.Actions = "You already have this in "+dirName(req), []string{"open", "show"}
+		}
+		send(s)
 	}
 	progress := func(title string) func(done, total int64) {
 		speed := speedometer()
@@ -236,7 +242,7 @@ func grab(ctx context.Context, req *Request, send func(Status)) {
 			}
 			log.Printf("%s %s (login=%v): %s", a.Kind, a.URL, cookies != "", errText)
 			if strings.Contains(errText, "DRM") && !hasImage(req) {
-				fail("This video is copy-protected (DRM), so it can't be downloaded.")
+				send(Status{ID: req.ID, State: "error", Title: "Download failed", Text: "This video is copy-protected (DRM), so it can't be downloaded."})
 				return
 			}
 			unsupported := errText == "" || strings.Contains(errText, "Unsupported URL") || strings.Contains(errText, "No suitable extractor")

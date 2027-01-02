@@ -51,6 +51,7 @@ Browsers don't let programs remove extensions, so take GrabAny off `chrome://ext
 - **GIFs:** a real GIF is saved as `.gif`. Many sites (X, Reddit) show "GIFs" that are really short videos;
   those are saved as MP4.
 - **Video thumbnails:** the video, not the thumbnail picture.
+- **Right after saving:** buttons to open the file, show it in its folder, or undo (it goes to the Recycle Bin).
 
 ## What it can't download
 
