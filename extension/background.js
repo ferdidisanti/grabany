@@ -146,18 +146,31 @@ function toast(tabId, m) {
   chrome.tabs.sendMessage(tabId, { type: "toast", ...m }, { frameId: 0 }).catch(() => {});
 }
 
+// The message of a download, or of the group it is in.
+function tell(id, m) {
+  const job = jobs.get(id);
+  if (!job) return;
+  if (job.group) job.group.state.set(id, m.percent || 0), showGroup(job.group);
+  else toast(job.tabId, m);
+}
+
 async function finish(id, m) {
   const job = jobs.get(id);
   if (!job) return;
   const { tabId } = job;
   jobs.delete(id);
+  if (job.group) return finishInGroup(job, id, m);
   past.set(id, { ...job, path: m.path, actions: m.actions || [] });
   if (past.size > 30) past.delete(past.keys().next().value);
   toast(tabId, m);
   rest();
   checkUpdate();
+  if (m.state !== "paused") notify(tabId, m);
+}
+
+// For when the page isn't in view.
+async function notify(tabId, m) {
   const tab = tabId && await chrome.tabs.get(tabId).catch(() => null);
-  if (m.state === "paused") return;
   const win = tab && (await chrome.windows.get(tab.windowId).catch(() => null));
   if (!tab?.active || !win?.focused)
     chrome.notifications.create({ type: "basic", iconUrl: "icon.png", title: m.title || "GrabAny", message: m.text || "" });
@@ -169,6 +182,7 @@ function connect() {
   p.onMessage.addListener((m) => {
     if (m.state === "note" && past.has(m.id)) {
       const job = past.get(m.id);
+      if (job.group) return noteInGroup(job.group, m);
       if (m.path) Object.assign(job, { path: m.path, actions: m.actions }); // moved
       return toast(job.tabId, m);
     }
@@ -176,7 +190,7 @@ function connect() {
     if (m.state === "login") return lend(m.id);
     if (m.state === "busy") return void jobs.delete(m.id); // finished, or still going on without the browser
     if (/^(done|have|error|paused)$/.test(m.state)) finish(m.id, m);
-    else toast(jobs.get(m.id).tabId, m);
+    else tell(m.id, m);
   });
   p.onDisconnect.addListener(() => {
     const err = chrome.runtime.lastError?.message || "";
@@ -209,12 +223,14 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!sender.tab) return;
   const from = { tabId: sender.tab.id, private: sender.tab.incognito, url: sender.tab.url, frameId: sender.frameId };
   if (msg.type === "grab") grab(msg, from);
+  if (msg.type === "grab-many") grabMany(msg.clicks, msg.folder, from);
   if (msg.type === "chosen") chosen(msg, sender.tab.id);
   if (msg.type === "act") act(msg.id, msg.action, sender.tab.id);
   if (msg.type === "warm") { connect().postMessage({ type: "warm" }); rest(); }
   // Dragging can start in one frame and end in another (see drag.js).
   if (msg.type === "drag-relay")
     chrome.tabs.sendMessage(sender.tab.id, msg.message, msg.top ? { frameId: 0 } : {}).catch(() => {});
+  if (msg.type === "cancel" && groups.get(msg.id)?.tabId === sender.tab.id) cancelGroup(groups.get(msg.id));
   if (msg.type === "cancel" && jobs.get(msg.id)?.tabId === sender.tab.id) {
     port?.postMessage({ type: "cancel", id: msg.id });
     jobs.delete(msg.id);
@@ -226,6 +242,7 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 function act(id, action, tabId) {
   const job = past.get(id);
   if (job?.tabId !== tabId || !job.actions.includes(action)) return;
+  if (job.group) return actOnGroup(job, action);
   if (action === "retry" || action === "again") {
     past.delete(id);
     return grab({ ...job.click, again: job.click.again || action === "again" }, job.from, id);
@@ -265,29 +282,104 @@ async function chosen({ id, where }, tabId) {
 }
 chrome.tabs.onRemoved.addListener((tabId) => { for (const c of [...choices.values()]) if (c.tabId === tabId) c.done(null); });
 
-async function grab(click, from, id = crypto.randomUUID()) {
+// ---------- several at once (see select.js) ----------
+const groups = new Map(); // id -> the ones in progress
+
+// ids: those of an earlier try, to go on with what it left.
+function grabMany(clicks, folder, from, id = crypto.randomUUID(), ids = []) {
+  if (!clicks.length) return;
+  const group = { id, folder, from, tabId: from.tabId, total: clicks.length, state: new Map(), saved: [], have: [], failed: [], left: 0 };
+  groups.set(id, group);
+  toast(group.tabId, { id, state: "work", title: `Saving ${clicks.length}…`, text: "" });
+  clicks.forEach((click, i) => grab({ ...click, folder, pick: false }, from, ids[i], group));
+}
+
+const some = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+const ended = (g) => g.saved.length + g.have.length + g.failed.length + g.left;
+function showGroup(g) {
+  if (!groups.has(g.id) || Date.now() - (g.shown || 0) < 150) return;
+  g.shown = Date.now();
+  const percent = (ended(g) * 100 + [...g.state.values()].reduce((a, b) => a + b, 0)) / g.total;
+  toast(g.tabId, { id: g.id, state: "work", title: `Saving ${g.total}…`, text: `${ended(g)} of ${g.total} done`, percent });
+}
+
+function finishInGroup(job, id, m) {
+  const g = job.group;
+  g.state.delete(id);
+  if (m.state === "done") g.saved.push(m), g.place = m.title;
+  else if (m.state === "have") g.have.push(job.click);
+  else if (m.state === "error") g.failed.push({ click: job.click, id }), g.reason = `${m.title}. ${m.text}`;
+  else g.left++; // paused from the list
+  if (ended(g) < g.total) return showGroup(g);
+  groups.delete(g.id);
+  const { saved, have, failed } = g;
+  const parts = [have.length && `You already had ${have.length}`, failed.length && `${failed.length} failed${failed.length === 1 ? `: ${g.reason}` : ""}`, g.left && `${g.left} paused`];
+  const actions = [failed.length && "retry", have.length && "again", saved.length && "show", saved.length && "undo"].filter(Boolean);
+  const message = {
+    id: g.id, state: saved.length ? "done" : have.length ? "have" : "error", percent: 100, actions,
+    title: saved.length ? `${some(saved.length, "file", "files")} saved` : have.length ? "You already saved these" : "Nothing was saved",
+    text: parts.filter(Boolean).join(" · ") || g.place,
+  };
+  past.set(g.id, { tabId: g.tabId, group: g, actions });
+  if (past.size > 30) past.delete(past.keys().next().value);
+  toast(g.tabId, message);
+  notify(g.tabId, message);
+  rest();
+  checkUpdate();
+}
+
+function actOnGroup(job, action) {
+  const g = job.group;
+  if (action === "retry") past.delete(g.id), grabMany(g.failed.map((f) => f.click), g.folder, g.from, g.id, g.failed.map((f) => f.id));
+  if (action === "again") past.delete(g.id), grabMany(g.have.map((c) => ({ ...c, again: true })), g.folder, g.from, g.id);
+  if (action === "show") connect().postMessage({ type: "show", id: g.id, path: g.saved.at(-1).path });
+  if (action === "undo") {
+    job.actions = [];
+    g.undo = { left: g.saved.length, failed: 0 };
+    for (const m of g.saved) connect().postMessage({ type: "undo", id: g.id, path: m.path });
+  }
+  rest();
+}
+function noteInGroup(g, m) {
+  if (!g.undo) return toast(g.tabId, m);
+  if (m.title !== "Undone") g.undo.failed++;
+  if (--g.undo.left) return;
+  const n = g.saved.length - g.undo.failed;
+  toast(g.tabId, { ...m, title: n ? "Undone" : "That didn't work", text: `${some(n, "file is", "files are")} in the Recycle Bin.${g.undo.failed ? ` ${g.undo.failed} couldn't be deleted.` : ""}` });
+}
+function cancelGroup(g) {
+  groups.delete(g.id);
+  for (const [id, job] of [...jobs]) if (job.group === g) { port?.postMessage({ type: "cancel", id }); jobs.delete(id); }
+}
+
+// Selecting starts from the popup or with a shortcut.
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command === "select" && tab?.id) chrome.tabs.sendMessage(tab.id, { type: "select" }, { frameId: 0 }).catch(() => {});
+});
+
+async function grab(click, from, id = crypto.randomUUID(), group) {
   const { tabId } = from;
-  jobs.set(id, { tabId, click, from });
-  toast(tabId, { id, state: "work", title: click.pick ? "Choose a folder…" : "Working on it…", text: "" });
+  jobs.set(id, { tabId, click, from, group });
+  tell(id, { id, state: "work", title: click.pick ? "Choose a folder…" : "Working on it…", text: "" });
   try {
     const { home, folders } = await folderSettings();
     const { ask } = await chrome.storage.sync.get({ ask: false });
     // Only folders you chose yourself; anything else goes to the default one.
     let dir = ["", ...folders].includes(click.folder) ? click.folder : home;
     if (ask && click.folder === undefined && !click.pick) {
-      toast(tabId, { id, state: "work", title: "Choose a folder…", text: "" });
+      tell(id, { id, state: "work", title: "Choose a folder…", text: "" });
       const where = await choose(id, tabId, "save");
       if (!jobs.has(id)) return;
       if (!where) return finish(id, { id, state: "error", title: "Not saved", text: "No folder was chosen." });
       dir = where.dir;
       click = jobs.get(id).click = { ...click, folder: dir }; // not asked again when trying again
-      toast(tabId, { id, state: "work", title: "Working on it…", text: "" });
+      tell(id, { id, state: "work", title: "Working on it…", text: "" });
     }
     if (click.pick) {
       dir = await pickFolder();
       if (!jobs.has(id)) return;
       if (!dir) return finish(id, { id, state: "error", title: "Not saved", text: "No folder was chosen." });
-      toast(tabId, { id, state: "work", title: "Working on it…", text: "" });
+      tell(id, { id, state: "work", title: "Working on it…", text: "" });
     }
     const seen = (await loadMedia())[tabId] || [];
     const { originals, history, quality, subtitles } = await chrome.storage.sync.get({ originals: true, history: true, quality: "best", subtitles: false });
@@ -296,7 +388,7 @@ async function grab(click, from, id = crypto.randomUUID()) {
     if (!attempts.length) return finish(id, { id, state: "error", title: "Nothing here", text: "GrabAny couldn't find a video, image or GIF at that spot." });
     if (!jobs.has(id)) return; // cancelled meanwhile
     jobs.get(id).urls = attempts.flatMap((a) => a.urls || a.url).filter((u) => /^https?:/i.test(u));
-    connect().postMessage({ type: "grab", id, dir, attempts, ...video, history, again: click.again, private: from.private, source: click.source, userAgent: navigator.userAgent });
+    connect().postMessage({ type: "grab", id, dir, attempts, queue: !!group, ...video, history, again: click.again, private: from.private, source: click.source, userAgent: navigator.userAgent });
   } catch (e) {
     finish(id, { id, state: "error", title: "Download failed", text: String(e.message || e), actions: ["retry"] });
   }
@@ -404,5 +496,5 @@ chrome.runtime.onInstalled.addListener(async () => {
   checkUpdate();
   resumeAll();
   for (const t of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] }))
-    chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js", "drag.js"] }).catch(() => {});
+    chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: ["content.js", "select.js", "drag.js"] }).catch(() => {});
 });

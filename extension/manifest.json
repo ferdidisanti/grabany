@@ -10,12 +10,15 @@
   "background": { "service_worker": "background.js" },
   "content_scripts": [{
     "matches": ["<all_urls>"],
-    "js": ["content.js", "drag.js"],
+    "js": ["content.js", "select.js", "drag.js"],
     "run_at": "document_start",
     "all_frames": true,
     "match_origin_as_fallback": true
   }],
   "options_ui": { "page": "options.html" },
+  "commands": {
+    "select": { "suggested_key": { "default": "Alt+Shift+S" }, "description": "Select several pictures on the page" }
+  },
   "action": { "default_title": "GrabAny", "default_popup": "options.html" },
   "icons": { "128": "icon.png" }
 }

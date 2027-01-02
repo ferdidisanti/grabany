@@ -4,6 +4,18 @@ const radio = (name) => document.querySelector(`[name="${name}"]:checked`)?.valu
 
 $("version").textContent = "v" + chrome.runtime.getManifest().version;
 
+// ---------- selecting several ----------
+chrome.commands.getAll().then((l) => ($("select-key").textContent = l.find((c) => c.name === "select")?.shortcut.replaceAll("+", " + ") || ""));
+$("select").addEventListener("click", async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  try {
+    await chrome.tabs.sendMessage(tab.id, { type: "select" }, { frameId: 0 });
+    window.close();
+  } catch {
+    $("select-key").textContent = "Not possible here. Reload the page?";
+  }
+});
+
 // ---------- appearance ----------
 const darkMode = matchMedia("(prefers-color-scheme: dark)");
 function paint() {

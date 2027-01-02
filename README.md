@@ -83,6 +83,12 @@ These were tried for real in January 2027, with one public video each and withou
 
 The test ran on a server, which sites trust less than a home connection, so you may have more luck than it did.
 
+## Several at once
+
+Press **Alt + Shift + S**, or click the GrabAny icon and then **Select several**. Click the pictures and videos you want, or **Select all
+on screen**, scroll on for more, choose the folder, and save them together. Press Esc to stop.
+You can change the shortcut at `chrome://extensions/shortcuts`.
+
 ## Folders
 
 Click the GrabAny icon in the toolbar to add folders, for example one for each project.
